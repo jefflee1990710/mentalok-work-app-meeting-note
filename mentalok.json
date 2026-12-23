@@ -1,5 +1,6 @@
 {
   "sdkVersion":2,"id":"mentalok.meeting-notes","name":"Meeting Notes","version":"1.0.0",
+  "icon":"icon.png",
   "runtime":{"type":"web","entry":"dist/index.html"},
   "permissions":["storage","workflow","agent.tools","system"],
   "tools":[

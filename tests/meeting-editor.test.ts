@@ -27,7 +27,17 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
         }}});
     });
     await page.addScriptTag({content:await bundle.outputs[0]!.text()});
-    await page.locator('.new').click();const editor=page.locator('textarea');await editor.fill('原稿');
+    await page.addStyleTag({content:await Bun.file('src/style.css').text()});
+    await page.setViewportSize({width:375,height:650});
+    await page.locator('header .new').click();const editor=page.locator('textarea');
+    await page.getByRole('button',{name:'重點'}).click();
+    expect(await editor.inputValue()).toBe('重點\n• ');
+    expect(await editor.evaluate(el=>el===document.activeElement)).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
+    await page.setViewportSize({width:900,height:700});
+    await page.locator('header [aria-expanded=false]').click();
+    await editor.fill('原稿');
+    await page.locator('nav').getByText('原稿').waitFor();
     await editor.evaluate((el:any)=>{el.setSelectionRange(1,1);el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));});
     await page.waitForFunction(()=>(window as any).state.views.length);
     await page.evaluate(()=>{const s=(window as any).state;s.pending=[{sequence:1,meetingId:s.views[0].meetingId,points:['摘要'],actions:[],decisions:[]}]});

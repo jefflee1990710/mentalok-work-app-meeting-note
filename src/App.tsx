@@ -5,6 +5,7 @@ import type {onLifecycle} from '@mentalok.io/app-sdk/web';
 import {createNotes,localDate,type Meeting} from './notes.js';
 import {createDraft} from './draft.js';
 import {createInbox,type Batch} from './inbox.js';
+import {MeetingIcon} from './MeetingIcon.js';
 import {MeetingList} from './MeetingList.js';
 import {MeetingEditor} from './MeetingEditor.js';
 import {NoteBatch} from './NoteBatch.js';
@@ -103,18 +104,19 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   async function undo(sequence:number){
     try{await inbox.undo(sequence);setBatches(rows=>rows.filter(b=>b.sequence!==sequence));notify(false)}catch{fail(true)}
   }
+  const state=readonly?'readonly':failed?'error':added?'added':status;
   return <main>
-    <header><button aria-expanded={expanded} onClick={()=>expand(!expanded)}>☰　{t('list')}</button>
-      <span role="status">{t(readonly?'readonly':failed?'error':added?'added':status)}</span>
+    <header><button aria-expanded={expanded} onClick={()=>expand(!expanded)}><MeetingIcon name="list"/>{t('list')}</button>
+      <span role="status" data-state={state}>{state==='saved'&&<MeetingIcon name="saved"/>}{t(state)}</span>
       {(failed||status==='error')&&<button onClick={()=>busy?reload(n=>n+1):void draft.flush().then(()=>fail(false)).catch(()=>{})}>{t('retry')}</button>}
-      <button className="new" disabled={busy||readonly} onClick={()=>open()}>＋ {t('new')}</button>
+      <button className="new" disabled={busy||readonly} onClick={()=>open()}><MeetingIcon name="plus"/>{t('new')}</button>
     </header>
     <div className="layout">
-      {expanded&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
+      {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
         <MeetingEditor key={selected} note={note} onEdit={edit} locked={busy||readonly}/>
         {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} onUndo={readonly?undefined:undo}/>)}
-      </>:!busy&&<p>{t('empty')}</p>}</div>
+      </>:!busy&&<div className="empty"><MeetingIcon name="note"/><p>{t('empty')}</p></div>}</div>
     </div>
   </main>;
 }

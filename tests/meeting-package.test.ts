@@ -20,6 +20,8 @@ test('packed Meeting Notes includes the offline UI and automation tools', async 
   const files = unzipSync(new Uint8Array(await Bun.file('dist/app.mentalokapp').arrayBuffer()));
   const manifest = parseWebManifest(JSON.parse(strFromU8(files['mentalok.json']!)));
   expect(manifest.id).toBe('mentalok.meeting-notes');
+  expect(manifest.icon).toBe('icon.png');
+  expect(files['icon.png']?.length).toBeGreaterThan(0);
   expect(manifest.tools).toHaveLength(2);
   for (const key of ['index.html','automation.js','automation.json']) expect(files['dist/'+key]?.length).toBeGreaterThan(0);
   for (const [,path] of strFromU8(files['dist/index.html']!).matchAll(/(?:src|href)="\.\/(.*?)"/g)) expect(files[`dist/${path}`]?.length).toBeGreaterThan(0);
