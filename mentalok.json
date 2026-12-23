@@ -1,0 +1,9 @@
+{
+  "sdkVersion":2,"id":"mentalok.meeting-notes","name":"Meeting Notes","version":"1.0.0",
+  "runtime":{"type":"web","entry":"dist/index.html"},
+  "permissions":["storage","workflow","agent.tools","system"],
+  "tools":[
+    {"name":"current_meeting","description":"Before adding meeting notes, get the selected meeting and token. If unavailable or changed, ask the user to reopen and resend."},
+    {"name":"append_note","description":"Append facts only. input: JSON string {token,requestId,points,decisions,actions}. Use a stable unique requestId and three string arrays. Never invent facts."}
+  ]
+}

@@ -1,0 +1,120 @@
+'use client';
+/** @module meeting-notes/App */
+import {useEffect,useMemo,useRef,useState} from 'react';
+import type {onLifecycle} from '@mentalok.io/app-sdk/web';
+import {createNotes,localDate,type Meeting} from './notes.js';
+import {createDraft} from './draft.js';
+import {createInbox,type Batch} from './inbox.js';
+import {MeetingList} from './MeetingList.js';
+import {MeetingEditor} from './MeetingEditor.js';
+import {NoteBatch} from './NoteBatch.js';
+import {t} from './i18n.js';
+
+type Props={db:Parameters<typeof createNotes>[0];flow:Parameters<typeof createInbox>[1];lifecycle:typeof onLifecycle};
+export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:boolean)=>Promise<void>}){
+  const [notes,setNotes]=useState<Meeting[]>([]);
+  const [selected,select]=useState('');
+  const [batches,setBatches]=useState<Batch[]>([]);
+  const [status,setStatus]=useState<'saved'|'saving'|'error'>('saved');
+  const [failed,fail]=useState(false),[busy,lock]=useState(true),[readonly,readOnly]=useState(false);
+  const [visible,show]=useState(true),[expanded,expand]=useState(true),[added,notify]=useState(false);
+  const [retry,reload]=useState(0);
+  const [viewId]=useState(()=>crypto.randomUUID());
+  const store=useMemo(()=>createNotes(db),[db]);
+  const inbox=useMemo(()=>createInbox(db,flow),[db,flow]);
+  const draft=useMemo(()=>{
+    let dirty=false;
+    return createDraft(store.save,state=>{
+      setStatus(state);
+      if(dirty!==(state!=='saved')){
+        dirty=state!=='saved';
+        void setUnsaved(dirty).catch(()=>fail(true));
+      }
+    });
+  },[store,setUnsaved]);
+  const note=notes.find(n=>n.id===selected);
+  const leave=useRef(async()=>{});
+  const latest=useRef(note);latest.current=note;
+  useEffect(()=>lifecycle(state=>{
+    show(state==='visible');
+    if(state!=='visible')void draft.flush().catch(()=>{});
+  }),[draft,lifecycle]);
+  useEffect(()=>{
+    let disposed=false;
+    async function load(){
+      const rows=await store.list();
+      const result=await flow.run({operation:'leave',input:{viewId,token:''}}) as {readonly?:boolean};
+      if(!result.readonly)await db.collection<Batch>('batches').index('meetingId');
+      if(disposed)return;
+      readOnly(!!result.readonly);setNotes(rows);select(rows[0]?.id??'');lock(false);fail(false);
+    }
+    void load().catch(()=>fail(true));
+    return ()=>{disposed=true};
+  },[db,flow,store,viewId,retry]);
+  useEffect(()=>{
+    if(!selected||!visible||busy)return;
+    const token=crypto.randomUUID();
+    let stopped=false,running=false,renew=0,loaded=false;
+    async function tick(){
+      if(stopped||running)return;
+      running=true;
+      try {
+        const current=latest.current;
+        if(!current||current.id!==selected)return;
+        if(!readonly&&Date.now()>=renew){
+          const result=await flow.run({operation:'register',input:{viewId,token,meetingId:selected,title:current.title,date:current.date}}) as {error?:string};
+          if(result.error)throw Error(result.error);
+          renew=Date.now()+5000;
+        }
+        if(stopped)return;
+        const changes=readonly?[]:await inbox.sync(viewId);
+        if(!loaded||changes.length||readonly){
+          const rows=await inbox.list(selected);
+          if(!stopped){setBatches(rows);loaded=true;if(changes.some(b=>b.meetingId===selected))notify(true)}
+        }
+        if(!stopped)fail(false);
+      }catch{loaded=false;if(!stopped)fail(true)}finally{running=false}
+    }
+    void tick();const timer=setInterval(tick,1000);
+    leave.current=async()=>{
+      stopped=true;clearInterval(timer);
+      if(!readonly)await flow.run({operation:'leave',input:{viewId,token}});
+    };
+    return ()=>{void leave.current().catch(()=>{})};
+  },[flow,inbox,selected,visible,busy,readonly,viewId]);
+  useEffect(()=>{if(added){const timer=setTimeout(()=>notify(false),3500);return ()=>clearTimeout(timer)}},[added]);
+  async function open(id?:string){
+    if(busy)return;
+    lock(true);
+    try{
+      await leave.current();await draft.flush();
+      if(!id){
+        const fresh={id:crypto.randomUUID(),createdAt:Date.now(),date:localDate(),title:'',body:''};
+        await store.save(fresh);id=fresh.id;
+      }
+      setNotes(await store.list());select(id);setBatches([]);notify(false);fail(false);
+      if(window.innerWidth<540)expand(false);
+    }catch{fail(true)}finally{lock(false)}
+  }
+  function edit(next:Meeting){
+    setNotes(rows=>rows.map(n=>n.id===next.id?next:n).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt));
+    draft.edit(next);
+  }
+  async function undo(sequence:number){
+    try{await inbox.undo(sequence);setBatches(rows=>rows.filter(b=>b.sequence!==sequence));notify(false)}catch{fail(true)}
+  }
+  return <main>
+    <header><button aria-expanded={expanded} onClick={()=>expand(!expanded)}>☰　{t('list')}</button>
+      <span role="status">{t(readonly?'readonly':failed?'error':added?'added':status)}</span>
+      {(failed||status==='error')&&<button onClick={()=>busy?reload(n=>n+1):void draft.flush().then(()=>fail(false)).catch(()=>{})}>{t('retry')}</button>}
+      <button className="new" disabled={busy||readonly} onClick={()=>open()}>＋ {t('new')}</button>
+    </header>
+    <div className="layout">
+      {expanded&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
+      <div className="page">{note?<>
+        <MeetingEditor key={selected} note={note} onEdit={edit} locked={busy||readonly}/>
+        {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} onUndo={readonly?undefined:undo}/>)}
+      </>:!busy&&<p>{t('empty')}</p>}</div>
+    </div>
+  </main>;
+}
