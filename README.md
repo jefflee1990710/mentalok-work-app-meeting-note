@@ -4,4 +4,6 @@ Standalone source for `mentalok.meeting-notes`. Use Node 22.13+, npm 10 and Bun 
 
 `npm run dev` starts Vite. Storage, lifecycle and the `current_meeting` and `append_note` tools need a Work host. Tests exercise the editor with a local bridge and the worker with JSON snapshots, not Desktop installation policy. No model or workspace credentials are needed.
 
-Keep both versioned SDK tarballs with the lockfile. Semver dependencies resolve to these local npm packs via SHA-512-pinned lock entries until registry publication. Do not regenerate the lock without the archives. MIT license; third-party packages retain their own terms.
+The lockfile pins `@mentalok.io/app-sdk@0.5.0` and `@mentalok.io/react@0.7.0` to public npm releases with SHA-512 integrity checks. No local `.tgz` files are needed. MIT license; third-party packages retain their own terms.
+
+On Linux CI, install Chrome or Chromium and its system libraries. `playwright-core` does not install a browser automatically. Run `export MENTALOK_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium)"` and `test -x "$MENTALOK_BROWSER_EXECUTABLE" && npm test` to fail rather than skip when the browser is missing.

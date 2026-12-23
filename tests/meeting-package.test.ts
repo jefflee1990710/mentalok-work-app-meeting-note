@@ -1,14 +1,16 @@
 /** @module tests/meeting-package — check the portable archive, not Desktop installation policy. */
 import {expect,test} from 'bun:test';
 
-test('SDK dependencies do not point outside the app', async () => {
+test('SDKs are pinned to public npm releases', async () => {
   const pkg = await Bun.file('package.json').json();
-  expect(pkg.dependencies['@mentalok.io/app-sdk']).toBe('0.5.0');
-  expect(pkg.dependencies['@mentalok.io/react']).toBe('0.7.0');
   const lock = await Bun.file('package-lock.json').json();
-  for (const name of ['app-sdk','react']) {
+  for (const [name, version] of [['app-sdk','0.5.0'], ['react','0.7.0']] as const) {
     const id = `@mentalok.io/${name}`;
-    expect(lock.packages[`node_modules/${id}`]).toMatchObject({resolved:`file:mentalok.io-${name}-${pkg.dependencies[id]}.tgz`, integrity:expect.stringMatching(/^sha512-/)});
+    expect(pkg.dependencies[id]).toBe(version);
+    expect(lock.packages[`node_modules/${id}`]).toMatchObject({
+      version, resolved: `https://registry.npmjs.org/${id}/-/${name}-${version}.tgz`,
+      integrity: expect.stringMatching(/^sha512-/),
+    });
   }
 });
 
