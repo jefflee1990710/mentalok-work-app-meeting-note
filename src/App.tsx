@@ -115,7 +115,12 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
         <MeetingEditor key={selected} note={note} onEdit={edit} locked={busy||readonly}/>
-        {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} onUndo={readonly?undefined:undo}/>)}
+        {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} completed={note.completed}
+          onToggle={readonly||busy?undefined:(key,text,checked)=>{
+            const completed={...note.completed};
+            if(checked)completed[key]=text;else delete completed[key];
+            edit({...note,completed});
+          }} onUndo={readonly||busy?undefined:undo}/>)}
       </>:!busy&&<div className="empty"><MeetingIcon name="note"/><p>{t('empty')}</p></div>}</div>
     </div>
   </main>;

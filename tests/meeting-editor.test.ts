@@ -36,14 +36,25 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
     await page.setViewportSize({width:900,height:700});
     await page.locator('header [aria-expanded=false]').click();
+    expect(await page.locator('nav time').innerText()).toBe('今天');
+    await editor.fill('- [ ] 準備簡報');
+    await page.getByRole('checkbox',{name:'準備簡報'}).check();
+    expect(await editor.inputValue()).toBe('- [x] 準備簡報');
     await editor.fill('原稿');
     await page.locator('nav').getByText('原稿').waitFor();
     await editor.evaluate((el:any)=>{el.setSelectionRange(1,1);el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));});
     await page.waitForFunction(()=>(window as any).state.views.length);
-    await page.evaluate(()=>{const s=(window as any).state;s.pending=[{sequence:1,meetingId:s.views[0].meetingId,points:['摘要'],actions:[],decisions:[]}]});
+    await page.evaluate(()=>{const s=(window as any).state;s.pending=[{sequence:1,meetingId:s.views[0].meetingId,points:['摘要'],actions:['聯絡設計師','確認日期'],decisions:['週五上線']}]});
     await page.locator('article').waitFor({timeout:4000});
     expect(await editor.evaluate((el:any)=>[el===document.activeElement,el.selectionStart,el.value])).toEqual([true,1,'原稿']);
-    await editor.dispatchEvent('compositionend');await page.locator('article button').click();await page.locator('article').waitFor({state:'hidden',timeout:2000});
+    await editor.dispatchEvent('compositionend');
+    const task=page.getByRole('checkbox',{name:'確認日期'});
+    await task.check();
+    await page.getByText('1 / 2').waitFor();
+    await page.locator('nav button').first().click();
+    await task.waitFor();
+    expect(await task.isChecked()).toBe(true);
+    await page.locator('article button').click();await page.locator('article').waitFor({state:'hidden',timeout:2000});
     expect(await editor.inputValue()).toBe('原稿');
   }finally{await browser.close()}
 },15000);

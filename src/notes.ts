@@ -1,6 +1,6 @@
 /** @module meeting-notes/notes */
 import type {database} from '@mentalok.io/app-sdk/database';
-export type Meeting = {id:string;title:string;date:string;createdAt:number;body:string};
+export type Meeting = {id:string;title:string;date:string;createdAt:number;body:string;participants?:string[];completed?:Record<string,string>};
 export function localDate(d=new Date()) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }

@@ -1,72 +1,82 @@
+/* Match the desktop soft theme inside the isolated WorkApp. */
 :root {
   color-scheme:light dark;
-  font:14px/1.55 system-ui,sans-serif;
-  --paper:light-dark(#fff,#15161b);
-  --rail:light-dark(#f7f7fb,#101116);
-  --line:light-dark(#e6e5ee,#2b2d36);
-  --text:light-dark(#212130,#f3f2fa);
-  --muted:light-dark(#636378,#a4a5b6);
-  --accent:light-dark(#6141c5,#c2aeff);
-  --wash:light-dark(#ece7ff,#2b2540);
-  --green:light-dark(#10705c,#78d7b6);
-  color:var(--text);background:var(--paper);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,Inter,'Segoe UI',sans-serif;
+  --paper:light-dark(#fff,#141416);
+  --rail:light-dark(#f6f6f8,#1d1d21);
+  --line:light-dark(#e4e4e9,#39393f);
+  --text:light-dark(#17171a,#f5f5f7);
+  --muted:light-dark(#64646e,#b1b1bb);
+  --accent:light-dark(#4149ce,#abb2ff);
+  --wash:light-dark(#eff1ff,#2a2c49);
+  --hover:light-dark(#ebebef,#333339);
+  --green:light-dark(#187939,#78de99);
+  color:var(--text);background:var(--paper);accent-color:var(--accent);
 }
 *{box-sizing:border-box}
 body{margin:0}
 main{display:flex;flex-direction:column;height:100dvh}
-button,input,textarea{font:inherit;color:inherit;border:0;background:none;min-width:0}
-button,header,header span,h3,.starters{display:flex;align-items:center;gap:8px}
-button{cursor:pointer;padding:8px 11px;border-radius:8px;font-weight:550;font-size:13px;min-height:36px}
-button:hover:not(:disabled){background:var(--wash);color:var(--accent)}
+[role=alertdialog]{padding:12px 18px;border-bottom:1px solid var(--line);background:var(--rail);overflow-wrap:anywhere}
+[role=alertdialog] p{white-space:pre-line;margin:0 0 8px}
+[role=alertdialog] button:last-child{margin-inline-start:8px;color:white;background:#b42332}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;min-width:0;margin:0;padding:0}
+button,header,header span,h3,.starters,.meta,.meta span,label{display:flex;align-items:center;gap:8px}
+button{cursor:pointer;padding:5px 9px;border-radius:7px;font-weight:500;font-size:13px;min-height:32px}
+button:hover:not(:disabled){background:var(--hover)}
 button:disabled{opacity:.55;cursor:default}
 svg{flex:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){button{transition:background 160ms,color 160ms}}
-header{flex-wrap:wrap;padding:11px 18px 11px 10px;border-bottom:1px solid var(--line)}
-header button:first-child{font-size:14px;font-weight:650}
-header button:first-child svg{color:var(--accent);width:18px;height:18px}
+header{flex-wrap:wrap;padding:10px 14px 10px 6px;border-bottom:1px solid var(--line)}
+header button:first-child{font-size:14px;font-weight:600}
 header span{margin-left:auto;font-size:12px;color:var(--muted);gap:4px;padding-right:6px}
 header span svg{color:var(--green)}
-[data-state=error]{color:light-dark(#a92c3d,#ff929a)}
-button.new{background:light-dark(#6344c8,#c4afff);color:light-dark(white,#201439);padding-inline:14px}
-button.new:hover:not(:disabled){background:light-dark(#5233b4,#d6c7ff);color:light-dark(white,#201439)}
-.layout{display:flex;flex:1;min-height:0;position:relative}
-nav{flex:0 0 clamp(178px,26%,260px);min-width:0;overflow:auto;padding:4px 12px 30px;border-right:1px solid var(--line);background:var(--rail)}
-time{display:block;font-size:12px;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:var(--muted);margin:22px 12px 8px}
-nav button{display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:4px}
+[data-state=error]{color:light-dark(#b22838,#ff9da6)}
+button.new{background:var(--accent);color:var(--paper);padding-inline:12px;gap:5px}
+button.new:hover:not(:disabled){background:var(--accent);filter:brightness(1.1)}
+.layout{display:flex;flex:1;min-height:0}
+nav{flex:0 0 clamp(183px,28%,246px);min-width:0;overflow:auto;padding:8px;border-right:1px solid var(--line);background:var(--rail)}
+time{display:block;font-size:12px;color:var(--muted);margin:15px 10px 6px}
+nav button{width:100%;text-align:left;padding:10px;margin-bottom:3px;align-items:flex-start}
+nav svg{margin-top:3px;color:var(--muted)}
+nav button>span{min-width:0}
 nav strong,nav small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-nav strong{font-weight:600}
-nav small{font-size:12px;font-weight:400;color:var(--muted);margin-top:4px}
-nav button[aria-current=true]{background:var(--wash);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
-.page{flex:1;min-width:0;overflow:auto;padding:clamp(24px,5.5vw,76px) clamp(20px,5vw,68px);overflow-wrap:anywhere}
-.page>*{width:100%;max-width:700px;margin:0 auto}
-input,textarea{display:block;padding:0;border-radius:4px}
+nav strong{font-weight:550}
+nav small,h3 small{font-size:12px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+nav small{margin-top:3px}
+nav button[aria-current=true]{background:var(--wash);color:var(--accent)}
+nav button[aria-current=true] svg,h3 svg,.starters svg{color:var(--accent)}
+.page{flex:1;min-width:0;overflow:auto;padding:32px clamp(20px,5vw,62px) 44px;overflow-wrap:anywhere}
+.page>*{display:block;width:100%;max-width:680px;margin:0 auto}
+input.title{font-size:clamp(23px,3.7vw,30px);font-weight:650;letter-spacing:-.035em;line-height:1.35}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
-input[type=date]{width:fit-content;max-width:100%;margin-inline: max(0px,50% - 350px) auto;color:var(--accent);background:var(--wash);padding:5px 10px;border-radius:7px;font-size:13px;font-weight:550}
-input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer}
-input.title{font-size:clamp(25px,3.7vw,38px);font-weight:680;letter-spacing:-.035em;margin-block:16px 20px;line-height:1.3}
-.title::placeholder{color:light-dark(#747488,#b7b6c8)}
-.starters{flex-wrap:wrap;border-top:1px solid var(--line);padding-top:18px}
-.starters button{border:1px solid var(--line);font-weight:500;background:var(--rail)}
-.points svg{color:var(--accent)}
-.decisions svg{color:light-dark(#9a5800,#efba70)}
-.actions svg{color:var(--green)}
-textarea{field-sizing:content;resize:none;min-height:clamp(160px,32vh,380px);font:16px/1.85 system-ui,sans-serif;margin-top:16px}
-textarea:focus-visible,.title:focus-visible{outline-offset:6px}
-article{padding:18px 20px;background:var(--rail);border:1px solid var(--line);border-radius:12px;margin-top:18px}
-article button{float:right;font-size:12px;color:var(--muted)}
-h3{font-size:14px;margin:0}
-ul{margin:6px 0 16px;padding-left:24px}
-section:last-child ul{margin-bottom:0}
-li{white-space:pre-wrap}li::marker{color:var(--accent)}
-.empty{display:grid;justify-items:center;text-align:center;margin-top:15vh;color:var(--muted)}
-.empty>svg{width:48px;height:48px;color:var(--accent)}
+.page .meta,.page .starters{display:flex;flex-wrap:wrap}
+.page .meta{gap:8px 18px;font-size:12px;color:var(--muted);margin-top:12px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.meta span{min-width:0}
+input[type=date]{cursor:pointer}
+.page .starters{margin-top:16px}
+.starters button{background:var(--rail)}
+.page textarea{field-sizing:content;resize:none;min-height:4em;font-size:15px;line-height:1.85;margin-top:16px}
+textarea:focus-visible,.title:focus-visible{outline-offset:5px}
+.page article+article{border-top:1px solid var(--line);margin-top:22px}
+article button{float:right;font-size:12px;color:var(--muted);margin-top:19px}
+section{padding-top:22px}
+h3{font-size:15px;margin:0 0 8px;font-weight:600}
+h3 svg{width:18px;height:18px}
+ul{margin:0;padding-left:22px;line-height:1.9}
+li,label span{white-space:pre-wrap}li::marker{color:var(--accent)}
+label{padding:5px 0;align-items:flex-start;gap:10px;cursor:pointer}
+input[type=checkbox]{width:16px;height:16px;flex:none;margin-top:3px;cursor:inherit}
+input:checked+span{text-decoration:line-through;color:var(--muted)}
+.page .empty{display:grid;justify-items:center;text-align:center;margin-top:15vh;color:var(--muted)}
+.empty>svg{width:42px;height:42px;color:var(--accent)}
 @media(max-width:539px){
   nav{flex-basis:100%;border:none}
   nav+.page{display:none}
   header{padding:8px;gap:4px}
   header button,button.new{padding-inline:8px}
   header span{padding-right:2px}
+  .page{padding-top:24px}
   .starters{gap:6px}
   .starters button{padding:7px 9px;gap:5px}
 }
