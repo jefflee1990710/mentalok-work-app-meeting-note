@@ -14,15 +14,33 @@ test('SDKs are pinned to public npm releases', async () => {
   }
 });
 
+test('ships meeting capture and decision follow-up guides in the archive', async () => {
+  const {unzipSync,strFromU8} = await import('fflate');
+  const files = unzipSync(new Uint8Array(await Bun.file('dist/app.mentalokapp').arrayBuffer()));
+  const manifest = JSON.parse(strFromU8(files['mentalok.json']!));
+  expect(manifest).toEqual(await Bun.file('mentalok.json').json());
+  expect(manifest.skills?.map((s: {name:string}) => s.name)).toEqual(['meeting-notes', 'meeting-follow-ups']);
+  for (const {name, path, description} of manifest.skills) {
+    expect(path).toBe(`skills/${name}/SKILL.md`);
+    expect(description).toMatch(/^[ -~]{1,200}$/);
+    const bytes = files[`dist/${path}`]!;
+    expect(bytes.length).toBeLessThanOrEqual(32768);
+    const guide = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    expect(guide).toBe(await Bun.file(`public/${path}`).text());
+    for (const tool of name === 'meeting-notes' ? ['current_meeting', 'append_note', 'requestId'] : ['search_meetings', 'get_meeting', 'update_note']) expect(guide).toContain(tool);
+  }
+});
+
 test('packed Meeting Notes includes the offline UI and automation tools', async () => {
   const {unzipSync,strFromU8} = await import('fflate');
   const {parseWebManifest} = await import('@mentalok.io/app-sdk/web-manifest');
   const files = unzipSync(new Uint8Array(await Bun.file('dist/app.mentalokapp').arrayBuffer()));
-  const manifest = parseWebManifest(JSON.parse(strFromU8(files['mentalok.json']!)));
+  const {skills, ...base} = JSON.parse(strFromU8(files['mentalok.json']!));
+  const manifest = parseWebManifest(base);
   expect(manifest.id).toBe('mentalok.meeting-notes');
   expect(manifest.icon).toBe('icon.png');
   expect(files['icon.png']?.length).toBeGreaterThan(0);
-  expect(manifest.tools).toHaveLength(2);
+  expect(manifest.tools).toHaveLength(12);
   for (const key of ['index.html','automation.js','automation.json']) expect(files['dist/'+key]?.length).toBeGreaterThan(0);
   for (const [,path] of strFromU8(files['dist/index.html']!).matchAll(/(?:src|href)="\.\/(.*?)"/g)) expect(files[`dist/${path}`]?.length).toBeGreaterThan(0);
 });

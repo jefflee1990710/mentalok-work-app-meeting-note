@@ -3,8 +3,22 @@
   "icon":"icon.png",
   "runtime":{"type":"web","entry":"dist/index.html"},
   "permissions":["storage","workflow","agent.tools","system"],
+  "skills":[
+    {"name":"meeting-notes","description":"Use when capturing meeting minutes, discussion points, decisions and action items from a transcript or live notes in Meeting Notes.","path":"skills/meeting-notes/SKILL.md"},
+    {"name":"meeting-follow-ups","description":"Use when tracing decisions across meetings, checking outstanding actions or drafting follow-ups from Meeting Notes.","path":"skills/meeting-follow-ups/SKILL.md"}
+  ],
   "tools":[
-    {"name":"current_meeting","description":"Before adding meeting notes, get the selected meeting and token. If unavailable or changed, ask the user to reopen and resend."},
+    {"name":"current_meeting","description":"Read token, id, date and local today. On disconnect call app_open; verify same id or ask before writing. Keep message. Other inputs: JSON strings."},
+    {"name":"create_meeting","description":"Create and select. {token,title?,date?,participants?:string[]}. Omit date for local today; else YYYY-MM-DD. Call app_open again before more tools."},
+    {"name":"list_meetings","description":"List meeting summaries newest first. {token,date?,offset?}. Optional local YYYY-MM-DD. Follow nextOffset."},
+    {"name":"open_meeting","description":"Select meeting by id from list_meetings. {token,id}. Use app_open to refresh the active view after switching."},
+    {"name":"get_meeting","description":"Read full body, metadata and notes with sequence numbers. {token,id?,offset?}. Default selected. Join paginated JSON chunks using nextOffset."},
+    {"name":"update_meeting","description":"Edit selected meeting metadata. {token,title?,date?,participants?:string[]}. Date YYYY-MM-DD. Only supplied fields change."},
+    {"name":"update_note","description":"Edit selected meeting. {token,body} for manual text, or {token,sequence,points?,decisions?,actions?} to replace supplied string arrays of a note."},
+    {"name":"delete_note","description":"Remove one note batch from selected meeting. {token,sequence}. Use sequence from get_meeting."},
+    {"name":"delete_meeting","description":"Delete selected meeting and notes after user confirmation. {token,id}. Never retry cancellation."},
+    {"name":"search_meetings","description":"Search titles, participants, bodies and notes. {token,query,date?,offset?}. Follow nextOffset."},
+    {"name":"export_meeting","description":"Return Markdown for export. {token,id?,offset?}. Join chunks using nextOffset. Save via authorized file tools only if requested."},
     {"name":"append_note","description":"Append facts only. input: JSON string {token,requestId,points,decisions,actions}. Use a stable unique requestId and three string arrays. Never invent facts."}
   ]
 }

@@ -3,12 +3,12 @@ import type {database} from '@mentalok.io/app-sdk/database';
 import type {workflow} from '@mentalok.io/app-sdk/workflow';
 import {pages} from './notes.js';
 export type Batch={meetingId:string;sequence:number;requestId:string;points:string[];decisions:string[];actions:string[]};
-type Inbox={views:{viewId:string;until:number}[];pending:Batch[]};
+export type Inbox={command?:{operation:string;id:string;token:string;until:number;data:Record<string,unknown>};views:{viewId:string;until:number}[];pending:Batch[]};
 export function createInbox(db:typeof database,flow:typeof workflow){
   const batches=db.collection<Batch|{removed:true}>('batches');
   return {
-    async sync(viewId:string){
-      const state=await flow.state() as Inbox|null;
+    async sync(viewId:string,state?:Inbox|null){
+      if(state===undefined)state=await flow.state() as Inbox|null;
       const live=state?.views.filter(v=>v.until>Date.now());
       if(!state||live?.length!==1||live[0]?.viewId!==viewId)return [];
       for(const batch of state.pending){

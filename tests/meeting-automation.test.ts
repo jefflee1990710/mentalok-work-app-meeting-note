@@ -4,7 +4,8 @@ import {parseWebManifest} from '@mentalok.io/app-sdk/web-manifest';
 import {runInNewContext} from 'node:vm';
 test('append once, validate UTF-8 size and expire targets',async()=>{
  const code=await Bun.file('public/automation.js').text();
- expect(parseWebManifest(await Bun.file('mentalok.json').json()).tools).toHaveLength(2);
+ const {skills, ...base}=await Bun.file('mentalok.json').json();
+ expect(parseWebManifest(base).tools).toHaveLength(12);
  let state:any=null;
  function call(operation:string,input:any={}){
    // A failed operation must not mutate the last committed snapshot.

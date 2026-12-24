@@ -1,5 +1,5 @@
 /** @module meeting-notes/automation — synchronous QuickJS worker. */
-function run({operation,input,state}) {
+function run({operation,input,state,runId}) {
   const now=Date.now();
   const bytes=value=>encodeURIComponent(JSON.stringify(value)).replace(/%../g,'x').length;
   const fail=error=>({output:{error}});
@@ -10,14 +10,17 @@ function run({operation,input,state}) {
   const text=v=>typeof v==='string' && !!v.trim() && !/[\0\uD800-\uDFFF]/u.test(v);
   const valid=v=>text(v) && v.length<=128;
   s.views=s.views.filter(v=>v.until>now);
+  if(s.command?.until<=now)delete s.command;
+  if(s.response?.until<=now)delete s.response;
   if(operation==='register') {
     const {viewId,meetingId,title,date,token}=input;
     if(![viewId,meetingId,date,token].every(valid)||typeof title!=='string'||title.length>120)return fail('invalid');
     s.views=s.views.filter(v=>v.viewId!==viewId);
-    s.views.push({viewId,meetingId,title,date,token,until:now+15000});
+    s.views.push({viewId,meetingId,title,date,token,today:input.today,until:now+15000});
     return commit({active:s.views.length===1});
   }
   if(operation==='leave') {
+    if(s.command?.token===input.token)delete s.command;
     s.views=s.views.filter(v=>v.viewId!==input.viewId||v.token!==input.token);
     return commit(true);
   }
@@ -28,8 +31,27 @@ function run({operation,input,state}) {
     s.pending=s.pending.filter(b=>b.sequence!==input.sequence);
     return commit(true);
   }
-  if(operation==='current_meeting')return {output:{title,date,token}};
-  if(operation!=='append_note')return fail('invalid');
+  if(operation==='finish'){
+    if(!s.command||input.id!==s.command.id||input.token!==token||s.command.token!==token)return fail('changed');
+    delete s.command;
+    s.response={id:input.id,output:input.output,until:now+5000};
+    if(bytes(s)>48000)s.response.output={error:'full'};
+    return commit(true);
+  }
+  if(operation==='current_meeting')return {output:{id:meetingId==='empty'?null:meetingId,title,date,token,today:s.views[0].today}};
+  if(s.command)return fail('busy');
+  if(operation!=='append_note'){
+    if(!['create_meeting','list_meetings','open_meeting','get_meeting','update_meeting','update_note','delete_note','delete_meeting','search_meetings','export_meeting'].includes(operation))return fail('invalid');
+    let data;
+    try{data=JSON.parse(input)}catch{return fail('invalid')}
+    if(!runId||data?.token!==token||bytes(data)>8192)return fail('invalid');
+    delete s.response;
+    s.command={id:runId,operation,data,token,until:now+30000};
+    // A confirmation pauses polling. Explicit leave still invalidates the selection.
+    s.views[0].until=s.command.until;
+    return bytes(s)<=32000?commit({awaitEditor:runId}):fail('busy');
+  }
+  if(meetingId==='empty')return fail('select_one_meeting');
   let data;
   try {data=JSON.parse(input)} catch {return fail('invalid')}
   if(!data||data.token!==token||!valid(data.requestId)||bytes(data)>8192)return fail('invalid');

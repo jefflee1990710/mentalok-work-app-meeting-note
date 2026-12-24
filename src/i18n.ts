@@ -14,6 +14,14 @@ export const labels={
  th:['ประชุมใหม่','การประชุม','ไม่มีชื่อ','วันที่','เขียนหรือขอให้ Agent ช่วย…','ประเด็นหลัก','มติ','งาน','เลิกทำ','บันทึกแล้ว','กำลังบันทึก…','บันทึกหรือซิงค์ไม่สำเร็จ','ลองอีกครั้ง','เพิ่มแล้ว','อ่านอย่างเดียว','เลือกหรือสร้างการประชุม'],
  id:['Rapat baru','Rapat','Tanpa judul','Tanggal','Tulis atau minta bantuan Agent…','Poin utama','Keputusan','Tugas','Urungkan','Tersimpan','Menyimpan…','Gagal menyimpan atau sinkronisasi','Coba lagi','Catatan ditambahkan','Hanya baca','Pilih atau buat rapat.']
 };
+export function deletePrompt(title:string,date:string){
+ const messages={en:'Delete meeting and all notes?', 'zh-Hant':'刪除會議及所有筆記？','zh-Hans':'删除会议及所有笔记？',ja:'会議とすべてのメモを削除しますか？',ko:'회의와 모든 메모를 삭제할까요?',es:'¿Eliminar la reunión y todas las notas?',fr:'Supprimer la réunion et toutes les notes ?',de:'Besprechung und alle Notizen löschen?',pt:'Excluir reunião e todas as notas?',vi:'Xóa cuộc họp và tất cả ghi chú?',th:'ลบการประชุมและบันทึกทั้งหมดหรือไม่',id:'Hapus rapat dan semua catatan?'};
+ return `${messages[locale as keyof typeof messages]??messages.en}\n${date} · ${title||t('title')}`;
+}
 const lang=globalThis.navigator?.language??'en';
 const locale=lang.startsWith('zh')?(/TW|HK|MO|Hant/i.test(lang)?'zh-Hant':'zh-Hans'):lang.split('-')[0];
-export function t(key:typeof keys[number]){return (labels[locale as keyof typeof labels]??labels.en)[keys.indexOf(key)]!}
+const actions={en:['Cancel','Delete'],'zh-Hant':['取消','刪除'],'zh-Hans':['取消','删除'],ja:['キャンセル','削除'],ko:['취소','삭제'],es:['Cancelar','Eliminar'],fr:['Annuler','Supprimer'],de:['Abbrechen','Löschen'],pt:['Cancelar','Excluir'],vi:['Hủy','Xóa'],th:['ยกเลิก','ลบ'],id:['Batal','Hapus']};
+export function t(key:typeof keys[number]|'cancel'|'delete'){
+ if(key==='cancel'||key==='delete')return (actions[locale as keyof typeof actions]??actions.en)[key==='cancel'?0:1]!;
+ return (labels[locale as keyof typeof labels]??labels.en)[keys.indexOf(key)]!;
+}

@@ -1,1 +1,1 @@
-{"operations":["register","leave","ack","current_meeting","append_note"]}
+{"toolContext":"active-view","operations":["register","leave","ack","finish","current_meeting","append_note","create_meeting","list_meetings","open_meeting","get_meeting","update_meeting","update_note","delete_note","delete_meeting","search_meetings","export_meeting"]}

@@ -3,6 +3,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {onLifecycle} from '@mentalok.io/app-sdk/web';
 import {createNotes,localDate,type Meeting} from './notes.js';
+import type {Inbox} from './inbox.js';
+import {commands} from './commands.js';
 import {createDraft} from './draft.js';
 import {createInbox,type Batch} from './inbox.js';
 import {MeetingIcon} from './MeetingIcon.js';
@@ -20,6 +22,15 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   const [failed,fail]=useState(false),[busy,lock]=useState(true),[readonly,readOnly]=useState(false);
   const [visible,show]=useState(true),[expanded,expand]=useState(true),[added,notify]=useState(false);
   const [retry,reload]=useState(0);
+  const [processing,setProcessing]=useState(false);
+  const [revision,bump]=useState(0);
+  const [confirmation,ask]=useState<{message:string;answer:(yes:boolean)=>void}>();
+  const execute=useMemo(()=>commands(db,message=>new Promise<boolean>(resolve=>{
+    // Native prompts require a focused WorkApp, not the chat permission button.
+    const timer=setTimeout(()=>answer(false),24000);
+    function answer(yes:boolean){clearTimeout(timer);ask(undefined);resolve(yes)}
+    ask({message,answer});
+  })),[db]);
   const [viewId]=useState(()=>crypto.randomUUID());
   const store=useMemo(()=>createNotes(db),[db]);
   const inbox=useMemo(()=>createInbox(db,flow),[db,flow]);
@@ -36,6 +47,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   const note=notes.find(n=>n.id===selected);
   const leave=useRef(async()=>{});
   const latest=useRef(note);latest.current=note;
+  useEffect(()=>{if(!visible)confirmation?.answer(false)},[visible,confirmation]);
   useEffect(()=>lifecycle(state=>{
     show(state==='visible');
     if(state!=='visible')void draft.flush().catch(()=>{});
@@ -53,23 +65,49 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
     return ()=>{disposed=true};
   },[db,flow,store,viewId,retry]);
   useEffect(()=>{
-    if(!selected||!visible||busy)return;
+    // Hiding the panel flushes drafts but does not end the editor lease.
+    if(busy)return;
     const token=crypto.randomUUID();
-    let stopped=false,running=false,renew=0,loaded=false;
+    let stopped=false,running=false,renew=0,loaded=false,handled='';
     async function tick(){
       if(stopped||running)return;
       running=true;
       try {
         const current=latest.current;
-        if(!current||current.id!==selected)return;
+        if(selected&&current?.id!==selected)return;
         if(!readonly&&Date.now()>=renew){
-          const result=await flow.run({operation:'register',input:{viewId,token,meetingId:selected,title:current.title,date:current.date}}) as {error?:string};
+          const result=await flow.run({operation:'register',input:{viewId,token,today:localDate(),meetingId:selected||'empty',title:current?.title??'',date:current?.date??localDate()}}) as {error?:string};
           if(result.error)throw Error(result.error);
           renew=Date.now()+5000;
         }
         if(stopped)return;
-        const changes=readonly?[]:await inbox.sync(viewId);
-        if(!loaded||changes.length||readonly){
+        const snapshot=readonly?null:await flow.state() as Inbox|null;
+        if(stopped)return;
+        const changes=await inbox.sync(viewId,snapshot);
+        const cmd=snapshot?.command;
+        if(!stopped&&cmd?.token===token&&cmd.until>Date.now()&&cmd.id!==handled){
+          handled=cmd.id;setProcessing(true);
+          try{
+            let result:Awaited<ReturnType<typeof execute>>;
+            try{
+              await draft.flush();
+              if(stopped)return;
+              result=await execute(cmd.operation,cmd.data,selected);
+            }catch{result={output:{error:'invalid_or_unsaved'}}}
+            if(stopped)return;
+            const done=await flow.run({operation:'finish',input:{id:cmd.id,token,output:result.output}});
+            if(done!==true)throw Error('changed');
+            if(result.refresh||result.select!==undefined){
+              const rows=await store.list();
+              if(stopped)return;
+              const next=result.select??selected;
+              setNotes(rows);select(next);setBatches([]);loaded=false;renew=0;
+              if(cmd.operation==='update_note'&&cmd.data.body!==undefined)bump(n=>n+1);
+              if(next!==selected){if(window.innerWidth<540)expand(false);return}
+            }
+          }finally{setProcessing(false)}
+        }
+        if(selected&&(!loaded||changes.length||readonly)){
           const rows=await inbox.list(selected);
           if(!stopped){setBatches(rows);loaded=true;if(changes.some(b=>b.meetingId===selected))notify(true)}
         }
@@ -82,7 +120,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       if(!readonly)await flow.run({operation:'leave',input:{viewId,token}});
     };
     return ()=>{void leave.current().catch(()=>{})};
-  },[flow,inbox,selected,visible,busy,readonly,viewId]);
+  },[flow,inbox,selected,busy,readonly,viewId,draft,execute,store]);
   useEffect(()=>{if(added){const timer=setTimeout(()=>notify(false),3500);return ()=>clearTimeout(timer)}},[added]);
   async function open(id?:string){
     if(busy)return;
@@ -106,15 +144,20 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   }
   const state=readonly?'readonly':failed?'error':added?'added':status;
   return <main>
-    <header><button aria-expanded={expanded} onClick={()=>expand(!expanded)}><MeetingIcon name="list"/>{t('list')}</button>
+    {confirmation&&visible&&<div role="alertdialog" aria-label={confirmation.message}>
+      <p>{confirmation.message}</p>
+      <button onClick={()=>confirmation.answer(false)}>{t('cancel')}</button>
+      <button onClick={()=>confirmation.answer(true)}>{t('delete')}</button>
+    </div>}
+    <header inert={processing}><button aria-expanded={expanded} onClick={()=>expand(!expanded)}><MeetingIcon name="list"/>{t('list')}</button>
       <span role="status" data-state={state}>{state==='saved'&&<MeetingIcon name="saved"/>}{t(state)}</span>
       {(failed||status==='error')&&<button onClick={()=>busy?reload(n=>n+1):void draft.flush().then(()=>fail(false)).catch(()=>{})}>{t('retry')}</button>}
       <button className="new" disabled={busy||readonly} onClick={()=>open()}><MeetingIcon name="plus"/>{t('new')}</button>
     </header>
-    <div className="layout">
+    <div className="layout" inert={processing}>
       {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
-        <MeetingEditor key={selected} note={note} onEdit={edit} locked={busy||readonly}/>
+        <MeetingEditor key={`${selected}:${revision}`} note={note} onEdit={edit} locked={busy||readonly}/>
         {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} completed={note.completed}
           onToggle={readonly||busy?undefined:(key,text,checked)=>{
             const completed={...note.completed};
