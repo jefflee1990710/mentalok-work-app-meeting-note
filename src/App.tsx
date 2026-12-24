@@ -9,6 +9,7 @@ import {createDraft} from './draft.js';
 import {createInbox,type Batch} from './inbox.js';
 import {MeetingIcon} from './MeetingIcon.js';
 import {MeetingList} from './MeetingList.js';
+import {DeleteMeetingDialog} from './DeleteMeetingDialog.js';
 import {MeetingEditor} from './MeetingEditor.js';
 import {NoteBatch} from './NoteBatch.js';
 import {t} from './i18n.js';
@@ -26,7 +27,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   const [revision,bump]=useState(0);
   const [confirmation,ask]=useState<{message:string;answer:(yes:boolean)=>void}>();
   const execute=useMemo(()=>commands(db,message=>new Promise<boolean>(resolve=>{
-    // Native prompts require a focused WorkApp, not the chat permission button.
+    // Expire unanswered requests before the agent's command lease ends.
     const timer=setTimeout(()=>answer(false),24000);
     function answer(yes:boolean){clearTimeout(timer);ask(undefined);resolve(yes)}
     ask({message,answer});
@@ -135,6 +136,24 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       if(window.innerWidth<540)expand(false);
     }catch{fail(true)}finally{lock(false)}
   }
+  async function deleteSelected(){
+    if(!note||busy||readonly||processing||confirmation)return;
+    lock(true);
+    try{
+      // Stop incoming commands and finish autosave before deleting the selected record.
+      await leave.current();
+      await draft.flush();
+      const result=await execute('delete_meeting',{id:note.id},note.id);
+      if(!result.refresh){
+        if(!(result.output as {cancelled?:boolean}).cancelled)fail(true);
+        return;
+      }
+      const index=notes.findIndex(row=>row.id===note.id);
+      const remaining=notes.filter(row=>row.id!==note.id);
+      setNotes(remaining);select(remaining[Math.min(index,remaining.length-1)]?.id??'');
+      setBatches([]);notify(false);fail(false);
+    }catch{fail(true)}finally{lock(false)}
+  }
   function edit(next:Meeting){
     setNotes(rows=>rows.map(n=>n.id===next.id?next:n).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt));
     draft.edit(next);
@@ -144,11 +163,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   }
   const state=readonly?'readonly':failed?'error':added?'added':status;
   return <main>
-    {confirmation&&visible&&<div role="alertdialog" aria-label={confirmation.message}>
-      <p>{confirmation.message}</p>
-      <button onClick={()=>confirmation.answer(false)}>{t('cancel')}</button>
-      <button onClick={()=>confirmation.answer(true)}>{t('delete')}</button>
-    </div>}
+    {confirmation&&visible&&<DeleteMeetingDialog {...confirmation}/>}
     <header inert={processing}><button aria-expanded={expanded} onClick={()=>expand(!expanded)}><MeetingIcon name="list"/>{t('list')}</button>
       <span role="status" data-state={state}>{state==='saved'&&<MeetingIcon name="saved"/>}{t(state)}</span>
       {(failed||status==='error')&&<button onClick={()=>busy?reload(n=>n+1):void draft.flush().then(()=>fail(false)).catch(()=>{})}>{t('retry')}</button>}
@@ -157,7 +172,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
     <div className="layout" inert={processing}>
       {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
-        <MeetingEditor key={`${selected}:${revision}`} note={note} onEdit={edit} locked={busy||readonly}/>
+        <MeetingEditor key={`${selected}:${revision}`} note={note} onEdit={edit} onDelete={deleteSelected} locked={busy||readonly||processing}/>
         {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} completed={note.completed}
           onToggle={readonly||busy?undefined:(key,text,checked)=>{
             const completed={...note.completed};

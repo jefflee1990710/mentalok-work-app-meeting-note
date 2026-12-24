@@ -6,7 +6,7 @@ const executablePath=process.env.MENTALOK_BROWSER_EXECUTABLE || ['/Applications/
 test.skipIf(!executablePath)('append while composing keeps focus and cursor, undo preserves draft',async()=>{
   const browser=await chromium.launch({executablePath});
   try{
-    const page=await browser.newPage({locale:'zh-TW'});
+    const page=await browser.newPage({locale:'zh-TW',reducedMotion:'reduce'});
     const bundle=await Bun.build({entrypoints:['src/main.tsx'],target:'browser',format:'iife'});
     if(!bundle.success)throw bundle.logs[0];
     page.setDefaultTimeout(3500);
@@ -17,6 +17,10 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
       const docs=new Map(),state:any={views:[],pending:[]};
       Object.assign(window,{state,mentalokWeb:{getTheme:async()=>'light',onThemeChange(){},onLifecycle(){},
         database:async(json:string)=>{const {method,id,value,collection,after}=JSON.parse(json);const key=collection+id;
+          if(method==='data.transaction'){
+            for(const call of JSON.parse(json).calls)docs.delete(call.collection+call.id);
+            return true;
+          }
           if(method==='data.put'){docs.set(key,{id,value,collection});return true}
           if(method==='data.get')return docs.get(key)?.value;
           return after?[]:[...docs.values()].filter(r=>r.collection===collection&&!r.value.removed);
@@ -28,6 +32,20 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     });
     await page.addScriptTag({content:await bundle.outputs[0]!.text()});
     await page.addStyleTag({content:await Bun.file('src/style.css').text()});
+    // Start on an older host, then switch tokens without remounting the editor.
+    await page.locator('header .new').waitFor();
+    const colors=()=>page.evaluate(()=>[getComputedStyle(document.documentElement).backgroundColor,getComputedStyle(document.querySelector('button.new')!).color]);
+    expect(await colors()).toEqual(['rgb(255, 255, 255)','rgb(255, 255, 255)']);
+    for(const mode of ['dark','light']){
+      await page.evaluate(mode=>{
+        const root=document.documentElement;
+        root.dataset.mentalokTheme=mode;
+        root.style.colorScheme=mode;
+        root.style.setProperty('--mentalok-background',mode==='dark'?'#123456':'#fedcba');
+        root.style.setProperty('--mentalok-accent-foreground','#abcdef');
+      },mode);
+      expect(await colors()).toEqual([mode==='dark'?'rgb(18, 52, 86)':'rgb(254, 220, 186)','rgb(171, 205, 239)']);
+    }
     await page.setViewportSize({width:375,height:650});
     await page.locator('header .new').click();const editor=page.locator('textarea');
     await page.getByRole('button',{name:'重點'}).click();
@@ -56,5 +74,21 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     expect(await task.isChecked()).toBe(true);
     await page.locator('article button').click();await page.locator('article').waitFor({state:'hidden',timeout:2000});
     expect(await editor.inputValue()).toBe('原稿');
+    await page.locator('header .new').click();
+    await page.locator('input.title').fill('週會');
+    const remove=page.locator('.meta').getByRole('button',{name:'刪除'});
+    const prompt=page.getByRole('alertdialog');
+    await remove.click();
+    expect(await prompt.innerText()).toContain('週會');
+    await page.keyboard.press('Escape');
+    await prompt.waitFor({state:'hidden'});
+    expect(await page.locator('nav button').count()).toBe(2);
+    await remove.click();
+    await prompt.getByRole('button',{name:'刪除'}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('nav button').length===1);
+    expect(await editor.inputValue()).toBe('原稿');
+    await remove.click();
+    await prompt.getByRole('button',{name:'刪除'}).click();
+    await page.locator('.empty').waitFor();
   }finally{await browser.close()}
 },15000);

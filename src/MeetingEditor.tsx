@@ -5,7 +5,7 @@ import {MeetingIcon} from './MeetingIcon.js';
 import {ActionList} from './ActionList.js';
 import {t} from './i18n.js';
 import type {Meeting} from './notes.js';
-export function MeetingEditor({note,onEdit,locked}:{note:Meeting;onEdit:(note:Meeting)=>void;locked:boolean}){
+export function MeetingEditor({note,onEdit,locked,onDelete}:{note:Meeting;onEdit:(note:Meeting)=>void;locked:boolean;onDelete:()=>void}){
   const composing=useRef(false);
   const body=useRef<HTMLTextAreaElement>(null);
   const tasks=Array.from(note.body.matchAll(/^- \[([ xX])\] (.+)$/gm));
@@ -23,6 +23,7 @@ export function MeetingEditor({note,onEdit,locked}:{note:Meeting;onEdit:(note:Me
     <div className="meta">
       <input type="date" aria-label={t('date')} value={note.date} readOnly={locked} onChange={e=>e.target.value&&onEdit({...note,date:e.target.value})}/>
       {!!note.participants?.length&&<span><MeetingIcon name="people"/>{note.participants.join(' · ')}</span>}
+      <button className="delete-meeting" title={t('delete')} aria-label={t('delete')} aria-haspopup="dialog" disabled={locked} onClick={onDelete}><MeetingIcon name="trash"/></button>
     </div>
     {!note.body&&!locked&&<div className="starters">{(['points','decisions','actions'] as const).map(key=>
       <button key={key} onClick={()=>start(key)}><MeetingIcon name={key}/>{t(key)}</button>

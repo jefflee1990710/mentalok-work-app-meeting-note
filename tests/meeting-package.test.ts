@@ -38,6 +38,9 @@ test('packed Meeting Notes includes the offline UI and automation tools', async 
   const {skills, ...base} = JSON.parse(strFromU8(files['mentalok.json']!));
   const manifest = parseWebManifest(base);
   expect(manifest.id).toBe('mentalok.meeting-notes');
+  // The SDK color scheme can differ from the OS media query.
+  const css=Object.keys(files).find(path=>path.endsWith('.css'))!;
+  expect(strFromU8(files[css]!).includes('light-dark(')).toBe(true);
   expect(manifest.icon).toBe('icon.png');
   expect(files['icon.png']?.length).toBeGreaterThan(0);
   expect(manifest.tools).toHaveLength(12);

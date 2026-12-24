@@ -6,7 +6,11 @@ import {workflow} from '@mentalok.io/app-sdk/workflow';
 import {getTheme,onThemeChange,onLifecycle} from '@mentalok.io/app-sdk/web';
 import {App} from './App.js';
 import './style.css';
-const theme=(value:string)=>{document.documentElement.style.colorScheme=value};
+// Only legacy hosts need the SDK to supply the root color scheme.
+const theme=(value:string)=>{
+  const root=document.documentElement;
+  if(!root.dataset.mentalokTheme)root.style.colorScheme=value;
+};
 void getTheme().then(theme);
 onThemeChange(theme);
 createRoot(document.getElementById('root')!).render(<App setUnsaved={system.setUnsaved} db={database} flow={workflow} lifecycle={onLifecycle}/>);
