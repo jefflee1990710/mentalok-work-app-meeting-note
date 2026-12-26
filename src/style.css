@@ -83,7 +83,11 @@ input:checked+span{text-decoration:line-through;color:var(--muted)}
   header{padding:8px;gap:4px}
   header button,button.new{padding-inline:8px}
   header span{padding-right:2px}
-  .page{padding-top:24px}
+  .page{padding:18px 14px 32px}
+  .page .meta{gap:8px 10px;padding-bottom:12px}
+  .meta span{flex-wrap:wrap;overflow-wrap:anywhere}
+  .page textarea{line-height:1.65;margin-top:12px}
+  .page .starters{margin-top:12px}
   .starters{gap:6px}
   .starters button{padding:7px 9px;gap:5px}
 }

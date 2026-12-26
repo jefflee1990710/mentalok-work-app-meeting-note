@@ -5,7 +5,7 @@ import {MeetingIcon} from './MeetingIcon.js';
 import {ActionList} from './ActionList.js';
 import {t} from './i18n.js';
 import type {Meeting} from './notes.js';
-export function MeetingEditor({note,onEdit,locked,onDelete}:{note:Meeting;onEdit:(note:Meeting)=>void;locked:boolean;onDelete:()=>void}){
+export function MeetingEditor({note,onEdit,locked,onDelete,onCompose}:{onCompose?:(active:boolean)=>void;note:Meeting;onEdit:(note:Meeting)=>void;locked:boolean;onDelete:()=>void}){
   const composing=useRef(false);
   const body=useRef<HTMLTextAreaElement>(null);
   const tasks=Array.from(note.body.matchAll(/^- \[([ xX])\] (.+)$/gm));
@@ -29,8 +29,8 @@ export function MeetingEditor({note,onEdit,locked,onDelete}:{note:Meeting;onEdit
       <button key={key} onClick={()=>start(key)}><MeetingIcon name={key}/>{t(key)}</button>
     )}</div>}
     <textarea ref={body} aria-label={t('body')} placeholder={t('body')} defaultValue={note.body} readOnly={locked}
-      onCompositionStart={()=>{composing.current=true}}
-      onCompositionEnd={e=>{composing.current=false;onEdit({...note,body:e.currentTarget.value})}}
+      onCompositionStart={()=>{composing.current=true;onCompose?.(true)}}
+      onCompositionEnd={e=>{composing.current=false;onCompose?.(false);onEdit({...note,body:e.currentTarget.value})}}
       onChange={e=>{if(!composing.current)onEdit({...note,body:e.target.value})}}/>
     {tasks.length>0&&<ActionList items={tasks.map(match=>({text:match[2]!,done:match[1]!==' '}))} onChange={locked?undefined:(i,checked)=>{
       const field=body.current;

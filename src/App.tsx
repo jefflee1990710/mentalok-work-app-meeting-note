@@ -4,7 +4,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {onLifecycle} from '@mentalok.io/app-sdk/web';
 import {createNotes,localDate,type Meeting} from './notes.js';
 import type {Inbox} from './inbox.js';
-import {commands} from './commands.js';
+import {commands,reads} from './commands.js';
 import {createDraft} from './draft.js';
 import {createInbox,type Batch} from './inbox.js';
 import {MeetingIcon} from './MeetingIcon.js';
@@ -47,6 +47,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
   },[store,setUnsaved]);
   const note=notes.find(n=>n.id===selected);
   const leave=useRef(async()=>{});
+  const composing=useRef(false);
   const latest=useRef(note);latest.current=note;
   useEffect(()=>{if(!visible)confirmation?.answer(false)},[visible,confirmation]);
   useEffect(()=>lifecycle(state=>{
@@ -86,14 +87,22 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
         if(stopped)return;
         const changes=await inbox.sync(viewId,snapshot);
         const cmd=snapshot?.command;
-        if(!stopped&&cmd?.token===token&&cmd.until>Date.now()&&cmd.id!==handled){
-          handled=cmd.id;setProcessing(true);
+        if(!stopped&&!composing.current&&cmd?.token===token&&cmd.until>Date.now()&&cmd.id!==handled){
+          const writing=!reads.has(cmd.operation);
+          handled=cmd.id;setProcessing(writing);
           try{
             let result:Awaited<ReturnType<typeof execute>>;
             try{
-              await draft.flush();
+              // Reads must work even if autosave fails. Never commit under an expired selection.
+              if(writing)await draft.flush();
               if(stopped)return;
-              result=await execute(cmd.operation,cmd.data,selected);
+              const active=async()=>{
+                const state=await flow.state() as Inbox|null;
+                const views=state?.views.filter(v=>v.until>Date.now());
+                return !stopped&&!composing.current&&cmd.until>Date.now()&&state?.command?.id===cmd.id&&
+                  views?.length===1&&views[0].viewId===viewId&&views[0].token===token;
+              };
+              result=await execute(cmd.operation,cmd.data,selected,()=>latest.current,active);
             }catch{result={output:{error:'invalid_or_unsaved'}}}
             if(stopped)return;
             const done=await flow.run({operation:'finish',input:{id:cmd.id,token,output:result.output}});
@@ -103,7 +112,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
               if(stopped)return;
               const next=result.select??selected;
               setNotes(rows);select(next);setBatches([]);loaded=false;renew=0;
-              if(cmd.operation==='update_note'&&cmd.data.body!==undefined)bump(n=>n+1);
+              if(cmd.operation==='update_note'&&cmd.data.sequence===undefined)bump(n=>n+1);
               if(next!==selected){if(window.innerWidth<540)expand(false);return}
             }
           }finally{setProcessing(false)}
@@ -143,7 +152,9 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       // Stop incoming commands and finish autosave before deleting the selected record.
       await leave.current();
       await draft.flush();
-      const result=await execute('delete_meeting',{id:note.id},note.id);
+      const snapshot=await execute('get_meeting',{},note.id,()=>latest.current);
+      const expectedRevision=(snapshot.output as {revision?:string}).revision;
+      const result=await execute('delete_meeting',{id:note.id,expectedRevision},note.id,()=>latest.current);
       if(!result.refresh){
         if(!(result.output as {cancelled?:boolean}).cancelled)fail(true);
         return;
@@ -172,7 +183,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
     <div className="layout" inert={processing}>
       {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
-        <MeetingEditor key={`${selected}:${revision}`} note={note} onEdit={edit} onDelete={deleteSelected} locked={busy||readonly||processing}/>
+        <MeetingEditor key={`${selected}:${revision}`} note={note} onCompose={value=>{composing.current=value}} onEdit={edit} onDelete={deleteSelected} locked={busy||readonly||processing}/>
         {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} completed={note.completed}
           onToggle={readonly||busy?undefined:(key,text,checked)=>{
             const completed={...note.completed};

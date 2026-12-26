@@ -21,12 +21,13 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
             for(const call of JSON.parse(json).calls)docs.delete(call.collection+call.id);
             return true;
           }
-          if(method==='data.put'){docs.set(key,{id,value,collection});return true}
+          if(method==='data.put'){if(state.failSave)throw Error('offline');docs.set(key,{id,value,collection});return true}
           if(method==='data.get')return docs.get(key)?.value;
           return after?[]:[...docs.values()].filter(r=>r.collection===collection&&!r.value.removed);
         },invoke:async(method:string,args:any)=>{
           if(method==='workflow.state')return structuredClone(state);
           if(args.operation==='register')state.views=[{...args.input,until:Date.now()+15000}];
+          if(args.operation==='finish'){state.result=args.input.output;delete state.command}
           if(args.operation==='ack')state.pending=[];return true;
         }}});
     });
@@ -58,6 +59,17 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     await editor.fill('- [ ] 準備簡報');
     await page.getByRole('checkbox',{name:'準備簡報'}).check();
     expect(await editor.inputValue()).toBe('- [x] 準備簡報');
+    // Read the actual React draft while storage rejects every save.
+    await page.waitForFunction(()=>(window as any).state.views[0]?.meetingId!=='empty');
+    await page.evaluate(()=>{(window as any).state.failSave=true});
+    await editor.fill('未儲存');
+    await page.evaluate(()=>{
+      const s=(window as any).state;
+      s.command={id:'read',operation:'get_meeting',data:{},token:s.views[0].token,until:Date.now()+30000};
+    });
+    await page.waitForFunction(()=>(window as any).state.result);
+    expect(await page.evaluate(()=>(window as any).state.result.body)).toBe('未儲存');
+    await page.evaluate(()=>{(window as any).state.failSave=false});
     await editor.fill('原稿');
     await page.locator('nav').getByText('原稿').waitFor();
     await editor.evaluate((el:any)=>{el.setSelectionRange(1,1);el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));});

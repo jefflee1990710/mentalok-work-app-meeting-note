@@ -3,7 +3,7 @@ import type {database} from '@mentalok.io/app-sdk/database';
 import type {workflow} from '@mentalok.io/app-sdk/workflow';
 import {pages} from './notes.js';
 export type Batch={meetingId:string;sequence:number;requestId:string;points:string[];decisions:string[];actions:string[]};
-export type Inbox={command?:{operation:string;id:string;token:string;until:number;data:Record<string,unknown>};views:{viewId:string;until:number}[];pending:Batch[]};
+export type Inbox={command?:{operation:string;id:string;token:string;until:number;data:Record<string,unknown>};views:{viewId:string;until:number;token?:string}[];pending:Batch[]};
 export function createInbox(db:typeof database,flow:typeof workflow){
   const batches=db.collection<Batch|{removed:true}>('batches');
   return {
