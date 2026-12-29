@@ -3,15 +3,15 @@ import {expect,test} from 'bun:test';
 
 test('meeting drafts and notifications use only the required agent permissions',async()=>{
   const {permissions}=await Bun.file('mentalok.json').json();
-  expect(permissions.filter((name:string)=>name.startsWith('agent.')).sort()).toEqual(['agent.draft','agent.message','agent.tools']);
+  expect(permissions.filter((name:string)=>name.startsWith('agent.')).sort()).toEqual(['agent.draft','agent.message','agent.request','agent.tools']);
 });
 
 test('SDKs are pinned with integrity checks', async () => {
   const pkg = await Bun.file('package.json').json();
   const lock = await Bun.file('package-lock.json').json();
-  const sdk='file:vendor/mentalok.io-app-sdk-0.9.0.tgz';
+  const sdk='file:vendor/mentalok.io-app-sdk-0.10.0.tgz';
   expect(pkg.dependencies['@mentalok.io/app-sdk']).toBe(sdk);
-  expect(lock.packages['node_modules/@mentalok.io/app-sdk']).toMatchObject({version:'0.9.0',resolved:sdk,integrity:expect.stringMatching(/^sha512-/)});
+  expect(lock.packages['node_modules/@mentalok.io/app-sdk']).toMatchObject({version:'0.10.0',resolved:sdk,integrity:expect.stringMatching(/^sha512-/)});
   expect(lock.packages[''].dependencies['@mentalok.io/app-sdk']).toBe(sdk);
 });
 

@@ -15,6 +15,7 @@ import {MeetingEditor} from './MeetingEditor.js';
 import {MeetingAgent} from './MeetingAgent.js';
 import {NoteBatch} from './NoteBatch.js';
 import {t} from './i18n.js';
+import {meetingView,type MeetingView} from './meeting-view.js';
 
 type Props={db:Parameters<typeof createNotes>[0];flow:Parameters<typeof createInbox>[1];lifecycle:typeof onLifecycle};
 export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:boolean)=>Promise<void>}){
@@ -63,11 +64,18 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       const result=await flow.run({operation:'leave',input:{viewId,token:''}}) as {readonly?:boolean};
       if(!result.readonly)await db.collection<Batch>('batches').index('meetingId');
       if(disposed)return;
-      readOnly(!!result.readonly);setNotes(rows);select(rows[0]?.id??'');lock(false);fail(false);
+      const saved=await db.collection<MeetingView>('viewState').get('last').catch(()=>null);
+      if(disposed)return;
+      const view=meetingView(rows,saved);
+      readOnly(!!result.readonly);setNotes(rows);select(view.id);expand(view.expanded);lock(false);fail(false);
     }
     void load().catch(()=>fail(true));
     return ()=>{disposed=true};
   },[db,flow,store,viewId,retry]);
+  // Keep navigation independent of the note body, drafts and recording state.
+  useEffect(()=>{
+    if(!busy && visible && !readonly && selected)void db.collection<MeetingView>('viewState').put('last',{id:selected,expanded}).catch(()=>{});
+  },[db,busy,visible,readonly,selected,expanded]);
   useEffect(()=>{
     // Hiding the panel flushes drafts but does not end the editor lease.
     if(busy)return;

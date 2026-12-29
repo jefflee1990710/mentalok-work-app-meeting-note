@@ -1,7 +1,7 @@
 'use client';
 /** @module meeting-notes/MeetingAgent */
 import {useEffect,useRef,useState} from 'react';
-import {agent} from '@mentalok.io/app-sdk/agent';
+import {agent,agentActions} from '@mentalok.io/app-sdk/agent';
 import {meetingContext,type Meeting} from './notes.js';
 import {t} from './i18n.js';
 
@@ -56,6 +56,10 @@ export function MeetingAgent({note,locked,onEdit,finish}:Props){
   return <div className="meeting-agent" ref={root}>
     <div className="draft-actions">
       {(['addChat','askAgent'] as const).map(key=><button key={key} aria-disabled={pending} onMouseDown={e=>e.preventDefault()} onClick={()=>run(key)}>{t(key)}</button>)}
+      <button disabled={locked||pending} onMouseDown={e=>e.preventDefault()} onClick={()=>{
+        const row=context();
+        agentActions({context:[row.type==='resource'&&note.body?{...row,type:'selection',text:note.body,range:'body'}:row],actions:['Summarize decisions','List owners and due dates','Draft a follow-up email','Compare with previous meeting notes']});
+      }}>AI</button>
       <span role="status">{status&&t(status)}</span>
     </div>
     <details>
