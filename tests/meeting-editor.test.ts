@@ -18,13 +18,18 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
       Object.assign(window,{state,mentalokWeb:{getTheme:async()=>'light',onThemeChange(){},onLifecycle(){},
         database:async(json:string)=>{const {method,id,value,collection,after}=JSON.parse(json);const key=collection+id;
           if(method==='data.transaction'){
-            for(const call of JSON.parse(json).calls)docs.delete(call.collection+call.id);
-            return true;
+            return JSON.parse(json).calls.map((call:any)=>{
+              const k=call.collection+call.id;
+              if(call.method==='data.get')return docs.get(k)?.value??null;
+              if(call.method==='data.put')docs.set(k,call);else docs.delete(k);
+              return true;
+            });
           }
           if(method==='data.put'){if(state.failSave)throw Error('offline');docs.set(key,{id,value,collection});return true}
           if(method==='data.get')return docs.get(key)?.value;
           return after?[]:[...docs.values()].filter(r=>r.collection===collection&&!r.value.removed);
         },invoke:async(method:string,args:any)=>{
+          if(method.startsWith('agent.')){(state.calls??=[]).push({method,args});return {id:'queued'}}
           if(method==='workflow.state')return structuredClone(state);
           if(args.operation==='register')state.views=[{...args.input,until:Date.now()+15000}];
           if(args.operation==='finish'){state.result=args.input.output;delete state.command}
@@ -48,7 +53,7 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
       expect(await colors()).toEqual([mode==='dark'?'rgb(18, 52, 86)':'rgb(254, 220, 186)','rgb(171, 205, 239)']);
     }
     await page.setViewportSize({width:375,height:650});
-    await page.locator('header .new').click();const editor=page.locator('textarea');
+    await page.locator('header .new').click();const editor=page.locator('textarea[data-source=body]');
     await page.getByRole('button',{name:'重點'}).click();
     expect(await editor.inputValue()).toBe('重點\n• ');
     expect(await editor.evaluate(el=>el===document.activeElement)).toBe(true);
@@ -63,6 +68,13 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     await page.waitForFunction(()=>(window as any).state.views[0]?.meetingId!=='empty');
     await page.evaluate(()=>{(window as any).state.failSave=true});
     await editor.fill('未儲存');
+    const calls=()=>page.evaluate(()=>(window as any).state.calls);
+    await editor.evaluate((el:any)=>el.setSelectionRange(1,3));
+    await page.getByRole('button',{name:'加入對話'}).click();
+    expect((await calls())[0]).toMatchObject({method:'agent.draftMessage',args:{focus:false,context:[{type:'selection',text:'儲存'}]}});
+    await editor.evaluate((el:any)=>el.setSelectionRange(0,0));
+    await page.getByRole('button',{name:'詢問 Agent'}).click();
+    expect((await calls())[1].args).toMatchObject({focus:true,context:[{type:'resource'}]});
     await page.evaluate(()=>{
       const s=(window as any).state;
       s.command={id:'read',operation:'get_meeting',data:{},token:s.views[0].token,until:Date.now()+30000};
@@ -78,6 +90,23 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     await page.locator('article').waitFor({timeout:4000});
     expect(await editor.evaluate((el:any)=>[el===document.activeElement,el.selectionStart,el.value])).toEqual([true,1,'原稿']);
     await editor.dispatchEvent('compositionend');
+    await page.locator('article li').first().evaluate(el=>window.getSelection()!.selectAllChildren(el));
+    await page.getByRole('button',{name:'加入對話'}).click();
+    expect((await calls())[2].args.context[0]).toMatchObject({type:'selection',text:'摘要',range:expect.stringMatching(/^summary:1:\d+-\d+$/)});
+    await page.locator('summary').click();
+    const transcript=page.getByRole('textbox',{name:'逐字稿'});
+    await transcript.fill('[09:00] Sam: 逐字內容');
+    await transcript.evaluate((el:any)=>el.setSelectionRange(13,15));
+    await page.getByRole('button',{name:'詢問 Agent'}).click();
+    expect((await calls())[3].args.context[0]).toMatchObject({text:'逐字',range:expect.stringContaining('Sam')});
+    const auto=page.getByRole('checkbox',{name:'完成時通知 Agent'});
+    expect(await auto.isChecked()).toBe(false);
+    await auto.check();
+    expect(await calls()).toHaveLength(4);
+    await page.getByRole('button',{name:'錄音已結束，確認轉錄完成'}).click();
+    await page.waitForFunction(()=>(window as any).state.calls.length===5);
+    expect((await calls())[4]).toMatchObject({method:'agent.sendMessage',args:{context:[{type:'resource'}]}});
+    expect(JSON.stringify((await calls())[4])).not.toContain('逐字內容');
     const task=page.getByRole('checkbox',{name:'確認日期'});
     await task.check();
     await page.getByText('1 / 2').waitFor();

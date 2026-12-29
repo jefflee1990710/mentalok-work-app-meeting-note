@@ -28,7 +28,7 @@ export function MeetingEditor({note,onEdit,locked,onDelete,onCompose}:{onCompose
     {!note.body&&!locked&&<div className="starters">{(['points','decisions','actions'] as const).map(key=>
       <button key={key} onClick={()=>start(key)}><MeetingIcon name={key}/>{t(key)}</button>
     )}</div>}
-    <textarea ref={body} aria-label={t('body')} placeholder={t('body')} defaultValue={note.body} readOnly={locked}
+    <textarea data-source="body" ref={body} aria-label={t('body')} placeholder={t('body')} defaultValue={note.body} readOnly={locked}
       onCompositionStart={()=>{composing.current=true;onCompose?.(true)}}
       onCompositionEnd={e=>{composing.current=false;onCompose?.(false);onEdit({...note,body:e.currentTarget.value})}}
       onChange={e=>{if(!composing.current)onEdit({...note,body:e.target.value})}}/>

@@ -4,3 +4,4 @@ dist/
 *.log
 .env*
 *.tgz
+!vendor/mentalok.io-app-sdk-0.9.0.tgz

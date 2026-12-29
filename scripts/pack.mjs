@@ -1,4 +1,4 @@
-/** @module pack — SDK 0.5.0 validates the base manifest; validate skills against its packed assets. */
+/** @module pack — SDK 0.9.0 validates the base manifest; validate skills against its packed assets. */
 import {execFileSync} from 'node:child_process';
 import {cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';

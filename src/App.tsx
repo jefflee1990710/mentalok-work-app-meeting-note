@@ -2,7 +2,8 @@
 /** @module meeting-notes/App */
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {onLifecycle} from '@mentalok.io/app-sdk/web';
-import {createNotes,localDate,type Meeting} from './notes.js';
+import {agent} from '@mentalok.io/app-sdk/agent';
+import {createNotes,localDate,notifyMeeting,type Meeting} from './notes.js';
 import type {Inbox} from './inbox.js';
 import {commands,reads} from './commands.js';
 import {createDraft} from './draft.js';
@@ -11,6 +12,7 @@ import {MeetingIcon} from './MeetingIcon.js';
 import {MeetingList} from './MeetingList.js';
 import {DeleteMeetingDialog} from './DeleteMeetingDialog.js';
 import {MeetingEditor} from './MeetingEditor.js';
+import {MeetingAgent} from './MeetingAgent.js';
 import {NoteBatch} from './NoteBatch.js';
 import {t} from './i18n.js';
 
@@ -184,6 +186,14 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       {expanded&&notes.length>0&&<MeetingList notes={notes} selected={selected} onSelect={open}/>}
       <div className="page">{note?<>
         <MeetingEditor key={`${selected}:${revision}`} note={note} onCompose={value=>{composing.current=value}} onEdit={edit} onDelete={deleteSelected} locked={busy||readonly||processing}/>
+        <MeetingAgent key={selected} note={note} locked={busy||readonly||processing} onEdit={edit} finish={async manual=>{
+          // This editor has no recorder feed: completion requires explicit user confirmation.
+          const ready={...note,transcriptionComplete:true};
+          if(!manual)edit(ready);
+          await draft.flush();
+          if(latest.current?.id!==ready.id||latest.current.transcript!==ready.transcript)throw Error('changed');
+          return notifyMeeting(db,ready,!!ready.notifyAgent,manual,agent.sendMessage,()=>latest.current);
+        }}/>
         {batches.map(batch=><NoteBatch key={batch.sequence} batch={batch} completed={note.completed}
           onToggle={readonly||busy?undefined:(key,text,checked)=>{
             const completed={...note.completed};

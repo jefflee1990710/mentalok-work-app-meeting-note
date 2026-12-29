@@ -15,7 +15,7 @@ function strings(value:unknown):asserts value is string[]{
 }
 function summary({id,title,date,participants}:Meeting){return {id,title,date,participants}}
 function markdown(m:Meeting,notes:Batch[]){
-  const lines=[`# ${m.title||m.date}`,m.date,m.participants?.join(', ')||'',m.body];
+  const lines=[`# ${m.title||m.date}`,m.date,m.participants?.join(', ')||'',m.body,...(m.transcript?[m.transcript]:[])];
   for(const key of groups){
     const entries=notes.flatMap(b=>b[key]);
     if(entries.length)lines.push(`## ${key}`,entries.map(v=>`- ${v}`).join('\n'));
