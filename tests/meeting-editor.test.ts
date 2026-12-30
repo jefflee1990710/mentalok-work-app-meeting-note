@@ -70,10 +70,12 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     await editor.fill('未儲存');
     const calls=()=>page.evaluate(()=>(window as any).state.calls);
     await editor.evaluate((el:any)=>el.setSelectionRange(1,3));
-    await page.getByRole('button',{name:'加入對話'}).click();
+    await editor.dispatchEvent('contextmenu',{clientX:48,clientY:48,button:2});
+    await page.getByRole('menuitem',{name:'加入對話'}).click();
     expect((await calls())[0]).toMatchObject({method:'agent.draftMessage',args:{focus:false,context:[{type:'selection',text:'儲存'}]}});
     await editor.evaluate((el:any)=>el.setSelectionRange(0,0));
-    await page.getByRole('button',{name:'詢問 Agent'}).click();
+    await editor.dispatchEvent('contextmenu',{clientX:48,clientY:48,button:2});
+    await page.getByRole('menuitem',{name:'詢問 Agent'}).click();
     expect((await calls())[1].args).toMatchObject({focus:true,context:[{type:'resource'}]});
     await page.evaluate(()=>{
       const s=(window as any).state;
@@ -91,13 +93,15 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
     expect(await editor.evaluate((el:any)=>[el===document.activeElement,el.selectionStart,el.value])).toEqual([true,1,'原稿']);
     await editor.dispatchEvent('compositionend');
     await page.locator('article li').first().evaluate(el=>window.getSelection()!.selectAllChildren(el));
-    await page.getByRole('button',{name:'加入對話'}).click();
+    await page.locator('article li').first().dispatchEvent('contextmenu',{clientX:64,clientY:64,button:2});
+    await page.getByRole('menuitem',{name:'加入對話'}).click();
     expect((await calls())[2].args.context[0]).toMatchObject({type:'selection',text:'摘要',range:expect.stringMatching(/^summary:1:\d+-\d+$/)});
     await page.locator('summary').click();
     const transcript=page.getByRole('textbox',{name:'逐字稿'});
     await transcript.fill('[09:00] Sam: 逐字內容');
     await transcript.evaluate((el:any)=>el.setSelectionRange(13,15));
-    await page.getByRole('button',{name:'詢問 Agent'}).click();
+    await transcript.dispatchEvent('contextmenu',{clientX:48,clientY:48,button:2});
+    await page.getByRole('menuitem',{name:'詢問 Agent'}).click();
     expect((await calls())[3].args.context[0]).toMatchObject({text:'逐字',range:expect.stringContaining('Sam')});
     const auto=page.getByRole('checkbox',{name:'完成時通知 Agent'});
     expect(await auto.isChecked()).toBe(false);

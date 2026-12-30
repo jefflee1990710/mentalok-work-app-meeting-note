@@ -65,6 +65,9 @@ input[type=date]{cursor:pointer}
 .page .meeting-agent{margin-top:12px;font-size:13px}
 .meeting-agent .draft-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .meeting-agent button{background:var(--rail);color:var(--accent)}
+.meeting-menu{position:fixed;z-index:20;min-width:160px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--mentalok-surface-raised,var(--paper));box-shadow:0 8px 24px #10101b29}
+.meeting-menu button{display:flex;width:100%;justify-content:flex-start;background:none;color:var(--text)}
+.meeting-menu button:hover{background:var(--hover)}
 .meeting-agent summary{cursor:pointer;padding:8px 0;color:var(--muted)}
 .meeting-agent textarea{width:100%;margin:0 0 8px}
 .meeting-agent [role=status]{color:var(--muted)}
