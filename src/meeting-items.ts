@@ -2,9 +2,11 @@
 import type {Meeting} from './notes.js';
 import type {Batch} from './inbox.js';
 
-export async function meetingRevision(meeting:Meeting,notes:Batch[]){
+export function meetingRevision(meeting:Meeting,notes:Batch[]){return fingerprint([meeting,notes])}
+
+export async function fingerprint(input:unknown){
   // Storage may reorder object keys; array order, including duplicates, is significant.
-  const bytes=new TextEncoder().encode(JSON.stringify([meeting,notes],(_,value)=>
+  const bytes=new TextEncoder().encode(JSON.stringify(input,(_,value)=>
     value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0)):value));
   const digest=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');

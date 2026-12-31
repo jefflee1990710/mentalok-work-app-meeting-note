@@ -16,7 +16,7 @@ function run({operation,input,state,runId}) {
     const {viewId,meetingId,title,date,token}=input;
     if(![viewId,meetingId,date,token].every(valid)||typeof title!=='string'||title.length>120)return fail('invalid');
     s.views=s.views.filter(v=>v.viewId!==viewId);
-    s.views.push({viewId,meetingId,title,date,token,today:input.today,until:now+15000});
+    s.views.push({viewId,meetingId,targetId:meetingId,title,date,token,today:input.today,until:now+15000});
     return commit({active:s.views.length===1});
   }
   if(operation==='leave') {
@@ -40,31 +40,41 @@ function run({operation,input,state,runId}) {
   }
   if(operation==='current_meeting')return {output:{id:meetingId==='empty'?null:meetingId,title,date,token,today:s.views[0].today}};
   if(s.command)return fail('busy');
-  if(operation!=='append_note'){
-    if(!['create_meeting','list_meetings','open_meeting','get_meeting','update_meeting','update_note','delete_note','delete_meeting','search_meetings','export_meeting'].includes(operation))return fail('invalid');
-    let data;
-    try{data=JSON.parse(input)}catch{return fail('invalid')}
-    if(!runId||data?.token!==token||bytes(data)>8192)return fail('invalid');
+  let data;
+  try{data=JSON.parse(input)}catch{return fail('invalid')}
+  if(data?.token!==token||bytes(data)>8192)return fail('invalid');
+  function dispatch(){
+    if(!runId)return fail('invalid');
     delete s.response;
     s.command={id:runId,operation,data,token,until:now+30000};
     // A confirmation pauses polling. Explicit leave still invalidates the selection.
     s.views[0].until=s.command.until;
     return bytes(s)<=32000?commit({awaitEditor:runId}):fail('busy');
   }
+  if(operation!=='append_note'){
+    if(!['create_meeting','list_meetings','open_meeting','get_meeting','update_meeting','update_note','delete_note','delete_meeting','search_meetings','export_meeting'].includes(operation))return fail('invalid');
+    return dispatch();
+  }
   if(meetingId==='empty')return fail('select_one_meeting');
-  let data;
-  try {data=JSON.parse(input)} catch {return fail('invalid')}
-  if(!data||data.token!==token||!valid(data.requestId)||bytes(data)>8192)return fail('invalid');
+  if(!valid(data.requestId)||(data.id!==undefined&&data.id!==meetingId))return fail('invalid');
   const {points,decisions,actions,requestId}=data;
   const groups=[points,decisions,actions];
   if(!groups.every(g=>Array.isArray(g)&&g.every(text))||!groups.some(g=>g.length))return fail('empty');
-  // Keep a small retry fingerprint, not an archive of acknowledged notes.
+  // Revision-aware callers must wait for a commit in the owning editor.
+  if(data.expectedRevision!==undefined){
+    if(!valid(data.expectedRevision))return fail('invalid');
+    data.id=meetingId;
+    data.sequence=s.sequence=Math.max(now,s.sequence+1);
+    return dispatch();
+  }
+  // Legacy callers receive a queue receipt, never a persistence guarantee.
+  const queued=sequence=>({id:meetingId,requestId,queued:true,committed:false,sequence});
   let hash=0;
   for(const c of JSON.stringify([meetingId,...groups]))hash=(Math.imul(31,hash)+c.codePointAt(0))>>>0;
   const prior=s.recent.find(r=>r.requestId===requestId);
-  if(prior)return prior.hash===hash?{output:{queued:true,sequence:prior.sequence}}:fail('duplicate');
+  if(prior)return prior.hash===hash?{output:queued(prior.sequence)}:fail('duplicate');
   const sequence=s.sequence=Math.max(now,s.sequence+1);
   s.pending.push({meetingId,sequence,points,decisions,actions,requestId});
   s.recent=[{requestId,hash,sequence},...s.recent.slice(0,31)];
-  return commit({queued:true,sequence});
+  return commit(queued(sequence));
 }

@@ -16,11 +16,17 @@ test('meeting tools share the editor database, protect deletes and export notes'
  expect((await run('list_meetings',{date:localDate()},id)).output).toMatchObject({meetings:[{id}]});
  expect((await run('open_meeting',{id},'')).select).toBe(id);
  const read=async()=> (await run('get_meeting',{},id)).output as any;
- const write=async(op:string,data:Record<string,unknown>)=>run(op,{...data,expectedRevision:(await read()).revision},id);
+ const write=async(op:string,data:Record<string,unknown>)=>{
+   const result=await run(op,{...data,expectedRevision:(await read()).revision},id);
+   if(op!=='delete_meeting')expect(result.output).toMatchObject({id,revision:(await read()).revision,...(op==='update_meeting'?{title:'Review',participants:['Jo']}:{ok:true})});
+   return result;
+ };
  const live=()=>({...docs.get('meetings'+id),body:'- [ ] unsaved'});
  expect((await run('get_meeting',{},id,live)).output).toMatchObject({body:'- [ ] unsaved'});
  expect((await run('search_meetings',{query:'unsaved'},id,live)).output).toMatchObject({meetings:[{id}]});
  expect(docs.get('meetings'+id).body).toBe('');
+ expect((await run('get_meeting',{},id,()=>({ ...live(),id:'other'}))).output).toEqual({error:'conflict'});
+ expect((await run('open_meeting',{id},'',undefined,async()=>false)).output).toEqual({error:'conflict'});
  const stale=(await read()).revision;
  expect(stale).toBeTruthy();
  await write('update_meeting',{participants:['Jo'],title:'Review'});
@@ -56,4 +62,51 @@ test('meeting tools share the editor database, protect deletes and export notes'
  expect((await write('delete_meeting',{id})).output).toEqual({error:'conflict'});
  expect(docs.has('meetings'+id)).toBe(true);
  await write('delete_meeting',{id});expect(docs.has('meetings'+id)).toBe(false);
+});
+
+test('receipt identifies intended content even if another edit lands before put resolves',async()=>{
+ const original={id:'m',title:'Plan',body:'old',date:'2026-12-30',createdAt:1};
+ let saved=original;
+ const db:any={collection:()=>({get:async()=>saved,query:async()=>[],put:async(_:string,value:typeof original)=>{saved={...value,body:'later'}}})};
+ const run=commands(db,async()=>true);
+ const read=async(body?:string)=>(await run('get_meeting',{},'m',body?()=>({...original,body}):undefined)).output as any;
+ const intended=await read('intended');
+ const result=await run('update_note',{body:'intended',expectedRevision:(await read()).revision},'m');
+ expect(result.output).toEqual({ok:true,id:'m',revision:intended.revision});
+ expect((await read()).revision).not.toBe(intended.revision);
+});
+
+test('every live JSON page identifies the meeting',async()=>{
+ const db:any={collection:()=>({query:async()=>[]})};
+ const run=commands(db,async()=>true);
+ const live=()=>({id:'m',title:'Plan',body:'x'.repeat(5000),date:'2026-12-30',createdAt:1});
+ const page=(await run('get_meeting',{},'m',live)).output as any;
+ expect(page).toMatchObject({id:'m',nextOffset:3000});
+ expect((await run('get_meeting',{offset:page.nextOffset,expectedRevision:page.revision},'m',live)).output).toMatchObject({id:'m',revision:page.revision,nextOffset:null});
+});
+
+test('guarded append checks live revision, persists once and verifies by request even after undo',async()=>{
+ const rows=new Map<string,any>([['meetingsm',{id:'m',date:'2026-12-30',title:'A',body:'x'.repeat(5000),createdAt:1}]]);
+ const db:any={transaction:async(calls:any[])=>calls.map(c=>rows.set(c.collection+c.id,c.value)),collection:(name:string)=>({
+   get:async(id:string)=>rows.get(name+id),put:async(id:string,value:any)=>rows.set(name+id,value),
+   query:async(_:string,id:string,{after}:any)=>after?[]:[...rows.values()].filter(v=>v.meetingId===id&&v.points).map(value=>({id:String(value.sequence),value}))
+ })};
+ const run=commands(db,async()=>true);
+ const read=async()=> (await run('get_meeting',{requestId:'r'},'m')).output as any;
+ const {revision}=await read();
+ const data={requestId:'r',sequence:42,points:['Plan'],actions:[],decisions:[],expectedRevision:revision};
+ const append=async(extra={})=>(await run('append_note',{...data,...extra},'m')).output;
+ expect(await append({expectedRevision:'stale'})).toEqual({error:'conflict'});
+ expect((await run('append_note',data,'m',undefined,async()=>false)).output).toEqual({error:'conflict'});
+ expect(await read()).toMatchObject({id:'m',committed:false,notes:[]});
+ const result={id:'m',requestId:'r',sequence:42,queued:false,committed:true};
+ expect(await append()).toMatchObject(result);
+ expect(await append({sequence:43})).toMatchObject(result);
+ expect(await append({points:['Changed']})).toEqual({error:'duplicate'});
+ const verified=await read();
+ expect(verified).toMatchObject({id:'m',committed:true,notes:[{sequence:42,requestId:'r',points:['Plan']}]});
+ expect(verified.revision).not.toBe(revision);
+ await run('delete_note',{sequence:42,expectedRevision:verified.revision},'m');
+ expect(await append({sequence:44,expectedRevision:(await read()).revision})).toMatchObject({error:'duplicate'});
+ expect(await read()).toMatchObject({committed:false,notes:[]});
 });

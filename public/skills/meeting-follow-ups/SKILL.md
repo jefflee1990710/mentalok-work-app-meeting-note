@@ -1,5 +1,7 @@
 # Trace decisions and follow up in Meeting Notes
 
+Prefer structured tools over visual interaction. For cross-app work, search and read each live source including drafts afresh, not chat history, screenshots or saved copies. Rebind the destination and verify its live selection and revision before writing. Never transfer tokens between apps.
+
 1. Open `mentalok.meeting-notes` with `app_open`. Use the active `local_mentalok_meeting-notes_` tools by the suffixes below. Call `current_meeting` without input for the selected id, local today and token. Other calls take `input` as a JSON string containing the token and arguments. Never include tokens in reports.
 2. Scope by meeting, topic or date. Use `search_meetings` with `query`, or `list_meetings` with optional local YYYY-MM-DD `date`. Pass `nextOffset` as `offset` until the relevant pages are covered. Disambiguate repeated titles by date and participants. Read `get_meeting` by id without switching the editor; join its paginated JSON chunks in order before parsing.
    For a focused list use `get_meeting` with `group` set to `decisions` (structured only) or `actions` (manual checkboxes plus structured actions, with `done`). Omit group for context and free-form decisions. Use the first page's `revision` as `expectedRevision` on subsequent pages. On conflict discard mixed pages and read again.

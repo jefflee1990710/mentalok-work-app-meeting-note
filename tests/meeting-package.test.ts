@@ -6,6 +6,19 @@ test('meeting drafts and notifications use only the required agent permissions',
   expect(permissions.filter((name:string)=>name.startsWith('agent.')).sort()).toEqual(['agent.draft','agent.message','agent.request','agent.tools']);
 });
 
+test('meeting tools declare structured operations and live verification targets',async()=>{
+  const {tools}=await Bun.file('mentalok.json').json();
+  const semantics=Object.fromEntries(tools.map((t:any)=>[t.name,t.semantics]));
+  for(const name of ['current_meeting','get_meeting','list_meetings','open_meeting'])expect(semantics[name]).toEqual({operation:'read'});
+  expect(semantics.search_meetings).toEqual({operation:'search'});
+  expect(semantics.export_meeting).toEqual({operation:'export'});
+  expect(semantics.create_meeting).toEqual({operation:'create',verification:'get_meeting'});
+  for(const name of ['update_meeting','update_note','delete_note','delete_meeting','append_note']){
+    expect(semantics[name]).toMatchObject({operation:name.startsWith('delete')?'delete':'update',requiresRevision:true,verification:'get_meeting'});
+  }
+  expect(semantics.append_note.idempotency).toBe('request-id');
+});
+
 test('SDKs are pinned with integrity checks', async () => {
   const pkg = await Bun.file('package.json').json();
   const lock = await Bun.file('package-lock.json').json();
@@ -37,7 +50,7 @@ test('packed Meeting Notes includes the offline UI and automation tools', async 
   const {parseWebManifest} = await import('@mentalok.io/app-sdk/web-manifest');
   const files = unzipSync(new Uint8Array(await Bun.file('dist/app.mentalokapp').arrayBuffer()));
   const {skills, ...base} = JSON.parse(strFromU8(files['mentalok.json']!));
-  const manifest = parseWebManifest(base);
+  const manifest = parseWebManifest({...base,tools:base.tools.map(({semantics,...tool}:any)=>tool)});
   expect(manifest.id).toBe('mentalok.meeting-notes');
   // The SDK color scheme can differ from the OS media query.
   const css=Object.keys(files).find(path=>path.endsWith('.css'))!;

@@ -1,4 +1,4 @@
-/** @module pack — SDK 0.9.0 validates the base manifest; validate skills against its packed assets. */
+/** @module pack — SDK 0.10.0 validates the base manifest; preserve validated extensions in the archive. */
 import {execFileSync} from 'node:child_process';
 import {cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -7,6 +7,16 @@ import {unzipSync, zipSync} from 'fflate';
 const json = readFileSync('mentalok.json');
 const utf8 = new TextDecoder('utf-8', {fatal:true});
 const {skills = [], ...base} = JSON.parse(utf8.decode(json));
+// The pinned packer rejects tool extensions. Validate before projecting its input only.
+base.tools = base.tools.map(({semantics, ...tool}) => {
+  const {operation,requiresRevision,idempotency,verification,...extra} = semantics;
+  if (!['read','search','create','update','delete','export','visual'].includes(operation)
+    || (requiresRevision !== undefined && typeof requiresRevision !== 'boolean')
+    || (idempotency !== undefined && idempotency !== 'request-id')
+    || (verification !== undefined && !base.tools.some(t => t.name === verification && t.semantics.operation === 'read'))
+    || Object.keys(extra).length) throw Error(`Invalid semantics: ${tool.name}`);
+  return tool;
+});
 const output = 'dist/app.mentalokapp';
 const stage = mkdtempSync('.pack-');
 try {
