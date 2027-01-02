@@ -21,6 +21,7 @@ test.skipIf(!executablePath)('append while composing keeps focus and cursor, und
             return JSON.parse(json).calls.map((call:any)=>{
               const k=call.collection+call.id;
               if(call.method==='data.get')return docs.get(k)?.value??null;
+              if(call.method==='data.put'&&state.failSave)throw Error('offline');
               if(call.method==='data.put')docs.set(k,call);else docs.delete(k);
               return true;
             });

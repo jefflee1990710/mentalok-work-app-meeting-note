@@ -36,11 +36,16 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
     ask({message,answer});
   })),[db]);
   const [viewId]=useState(()=>crypto.randomUUID());
+  const route=useMemo(()=>async(routeMeeting:string,focus=false)=>{
+    const reply=await flow.run({operation:'leave',input:{viewId,token:'',routeMeeting,focus}}) as {taken?:boolean;readonly?:boolean;additional?:boolean};
+    return reply;
+  },[viewId,flow]);
+  const [additional,setAdditional]=useState(false);
   const store=useMemo(()=>createNotes(db),[db]);
   const inbox=useMemo(()=>createInbox(db,flow),[db,flow]);
   const draft=useMemo(()=>{
     let dirty=false;
-    return createDraft(store.save,state=>{
+    return createDraft(store.saveDraft,state=>{
       setStatus(state);
       if(dirty!==(state!=='saved')){
         dirty=state!=='saved';
@@ -67,18 +72,21 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       const saved=await db.collection<MeetingView>('viewState').get('last').catch(()=>null);
       if(disposed)return;
       const view=meetingView(rows,saved);
-      readOnly(!!result.readonly);setNotes(rows);select(view.id);expand(view.expanded);lock(false);fail(false);
+      const target=await route(view.id);
+      if(disposed)return;
+      setAdditional(!!target.additional);
+      readOnly(!!result.readonly);setNotes(rows);select(target.taken?'':view.id);expand(target.taken||view.expanded);lock(false);fail(false);
     }
     void load().catch(()=>fail(true));
     return ()=>{disposed=true};
-  },[db,flow,store,viewId,retry]);
+  },[db,flow,store,viewId,retry,route]);
   // Keep navigation independent of the note body, drafts and recording state.
   useEffect(()=>{
-    if(!busy && visible && !readonly && selected)void db.collection<MeetingView>('viewState').put('last',{id:selected,expanded}).catch(()=>{});
-  },[db,busy,visible,readonly,selected,expanded]);
+    if(!additional && !busy && visible && !readonly && selected)void db.collection<MeetingView>('viewState').put('last',{id:selected,expanded}).catch(()=>{});
+  },[db,busy,visible,readonly,selected,expanded,additional]);
   useEffect(()=>{
-    // Hiding the panel flushes drafts but does not end the editor lease.
-    if(busy)return;
+    // Only the visible editor renews its view.
+    if(busy||!visible)return;
     const token=crypto.randomUUID();
     let stopped=false,running=false,renew=0,loaded=false,handled='';
     async function tick(){
@@ -87,8 +95,13 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       try {
         const current=latest.current;
         if(selected&&current?.id!==selected)return;
+        if(readonly){
+          const access=await flow.run({operation:'leave',input:{viewId,token}}) as {readonly?:boolean};
+          if(!stopped&&!access.readonly){readOnly(false);return;}
+        }
         if(!readonly&&Date.now()>=renew){
-          const result=await flow.run({operation:'register',input:{viewId,token,today:localDate(),meetingId:selected||'empty',title:current?.title??'',date:current?.date??localDate()}}) as {error?:string};
+          const result=await flow.run({operation:'register',input:{viewId,token,today:localDate(),meetingId:selected||'empty',title:current?.title??'',date:current?.date??localDate()}}) as {error?:string;readonly?:boolean};
+          if(result.readonly){if(!stopped)readOnly(true);return;}
           if(result.error)throw Error(result.error);
           renew=Date.now()+5000;
         }
@@ -115,6 +128,10 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
               result=await execute(cmd.operation,cmd.data,selected,()=>latest.current,active);
             }catch{result={output:{error:'invalid_or_unsaved'}}}
             if(stopped)return;
+            if(result.select!==undefined && result.select!==selected){
+              const target=await route(result.select);
+              if(target.taken||target.readonly)result={output:{error:'select_one_meeting'}};
+            }
             const done=await flow.run({operation:'finish',input:{id:cmd.id,token,output:result.output}});
             if(done!==true)throw Error('changed');
             if(result.refresh||result.select!==undefined){
@@ -140,7 +157,7 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       if(!readonly)await flow.run({operation:'leave',input:{viewId,token}});
     };
     return ()=>{void leave.current().catch(()=>{})};
-  },[flow,inbox,selected,busy,readonly,viewId,draft,execute,store]);
+  },[flow,inbox,selected,busy,visible,readonly,viewId,draft,execute,store,route]);
   useEffect(()=>{if(added){const timer=setTimeout(()=>notify(false),3500);return ()=>clearTimeout(timer)}},[added]);
   async function open(id?:string){
     if(busy)return;
@@ -151,6 +168,8 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
         const fresh={id:crypto.randomUUID(),createdAt:Date.now(),date:localDate(),title:'',body:''};
         await store.save(fresh);id=fresh.id;
       }
+      const target=await route(id,true);
+      if(target.taken||target.readonly)return;
       setNotes(await store.list());select(id);setBatches([]);notify(false);fail(false);
       if(window.innerWidth<540)expand(false);
     }catch{fail(true)}finally{lock(false)}
@@ -171,7 +190,10 @@ export function App({db,flow,lifecycle,setUnsaved}:Props & {setUnsaved:(dirty:bo
       }
       const index=notes.findIndex(row=>row.id===note.id);
       const remaining=notes.filter(row=>row.id!==note.id);
-      setNotes(remaining);select(remaining[Math.min(index,remaining.length-1)]?.id??'');
+      const next=remaining[Math.min(index,remaining.length-1)]?.id??'';
+      const target=await route(next);
+      if(target.taken)await route('');
+      setNotes(remaining);select(target.taken?'':next);
       setBatches([]);notify(false);fail(false);
     }catch{fail(true)}finally{lock(false)}
   }

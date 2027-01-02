@@ -53,11 +53,20 @@ export async function pages<T>(read:(after?:string)=>Promise<Array<{id:string;va
 }
 export function createNotes(db:typeof database) {
   const meetings=db.collection<Meeting>('meetings');
+  const originals=new Map<string,Meeting>();
   return {
     async list() {
       const rows=await pages(after=>meetings.list(after?{after}:{}));
+      for(const row of rows)originals.set(row.id,row);
       return rows.sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
     },
-    async save(note:Meeting) {await meetings.put(note.id,note)}
+    async save(note:Meeting) {await meetings.put(note.id,note);originals.set(note.id,note)},
+    async saveDraft(note:Meeting){
+      const expected=originals.get(note.id);
+      if(!expected)throw Error('SDK_CONFLICT');
+      const write={method:'data.put' as const,collection:'meetings',id:note.id,value:note,expected};
+      await db.transaction([write]);
+      originals.set(note.id,note);
+    }
   };
 }
